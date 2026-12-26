@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     database_url: str
     jwt_secret: SecretStr = Field(min_length=32)
     jwt_expiry_minutes: int = Field(default=30, ge=1, le=1440)
+    redis_url: str = "redis://localhost:6379/0"
+    ai_api_key: SecretStr | None = None
+    ai_base_url: str | None = None
+    embedding_model: str | None = None
 
 
 @lru_cache

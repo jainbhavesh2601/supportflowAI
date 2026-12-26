@@ -85,3 +85,86 @@ def test_validation_duplicate_registration_and_login(client):
         == 401
     )
     assert api.post("/api/v1/auth/register", json={**duplicate, "email": "bad"}).status_code == 422
+
+
+def test_upload_worker_and_tenant_isolation(client, monkeypatch):
+    from app import worker
+    from app.models import DocumentChunk
+
+    api, engine = client
+    first = register_and_login(api, "one@example.com")
+    second = register_and_login(api, "two@example.com")
+    queued = []
+    monkeypatch.setattr(worker.ingest_task, "delay", lambda document_id: queued.append(document_id))
+    monkeypatch.setattr(worker, "get_engine", lambda: engine)
+    monkeypatch.setattr(worker, "embed_texts", lambda texts: [[0.1] * 1536 for _ in texts])
+    response = api.post(
+        "/api/v1/documents",
+        files={"file": ("guide.txt", b"Helpful documentation", "text/plain")},
+        headers=first,
+    )
+    assert response.status_code == 202
+    doc_id = response.json()["id"]
+    assert queued == [doc_id]
+    assert api.get(f"/api/v1/documents/{doc_id}", headers=second).status_code == 404
+    worker.ingest_document(doc_id)
+    assert api.get(f"/api/v1/documents/{doc_id}", headers=first).json()["status"] == "ready"
+    with Session(engine) as db:
+        chunks = db.scalars(select(DocumentChunk)).all()
+        assert len(chunks) == 1
+        assert chunks[0].content == "Helpful documentation"
+        assert chunks[0].page == 1
+        assert len(chunks[0].embedding) == 1536
+
+
+def test_upload_rejects_bad_files_and_queue_failure(client, monkeypatch):
+    from app import worker
+
+    api, _ = client
+    auth = register_and_login(api, "one@example.com")
+    assert (
+        api.post("/api/v1/documents", files={"file": ("bad.exe", b"x")}, headers=auth).status_code
+        == 422
+    )
+    assert (
+        api.post("/api/v1/documents", files={"file": ("empty.txt", b"")}, headers=auth).status_code
+        == 413
+    )
+
+    def unavailable(_):
+        raise OSError("broker unavailable")
+
+    monkeypatch.setattr(worker.ingest_task, "delay", unavailable)
+    assert (
+        api.post(
+            "/api/v1/documents", files={"file": ("guide.txt", b"text")}, headers=auth
+        ).status_code
+        == 503
+    )
+
+
+def test_worker_retries_transient_failure(client, monkeypatch):
+    import httpx
+
+    from app import worker
+
+    api, engine = client
+    auth = register_and_login(api, "one@example.com")
+    monkeypatch.setattr(worker.ingest_task, "delay", lambda _: None)
+    response = api.post("/api/v1/documents", files={"file": ("guide.txt", b"text")}, headers=auth)
+    document_id = response.json()["id"]
+    monkeypatch.setattr(worker, "get_engine", lambda: engine)
+    monkeypatch.setattr(worker, "embed_texts", lambda texts: [[0.1] * 1536 for _ in texts])
+    actual_ingest = worker.ingest_document
+    attempts = []
+
+    def flaky_ingest(doc_id):
+        attempts.append(doc_id)
+        if len(attempts) == 1:
+            raise httpx.ConnectError("temporary")
+        actual_ingest(doc_id)
+
+    monkeypatch.setattr(worker, "ingest_document", flaky_ingest)
+    worker.ingest_task.apply(args=[document_id]).get(propagate=True)
+    assert len(attempts) == 2
+    assert api.get(f"/api/v1/documents/{document_id}", headers=auth).json()["status"] == "ready"
