@@ -16,5 +16,14 @@
 - Commands: `ruff check app tests migrations --fix`, `ruff format app tests migrations`, `python -m pytest -q`, `python -m alembic upgrade head`, `python -m alembic check`, `ruff check .`, and `ruff format --check .`.
 - Results: 11 tests passed with one third-party warning; clean SQLite migrations and lint/format checks passed. Tests substitute the queue and embedding provider; the retry test runs Celery eagerly.
 - Concepts: each document and chunk retains its organization; embeddings are checked for finite values and the expected dimension before storage.
-- Limitations: live Redis, PostgreSQL/pgvector, PDF extraction from a real fixture, and hosted embeddings have not been tested. A worker crash can leave a job in `processing`. Provider calls can incur charges.
+- Limitations: live Redis, PostgreSQL/pgvector, and hosted embeddings have not been tested. A worker crash can leave a job in `processing`. Provider calls can incur charges.
 - Next: tenant-scoped vector retrieval and validated cited answers.
+
+## Retrieval and answer draft
+
+- Added a ticket draft-answer endpoint with tenant-filtered vector retrieval, validated structured model output, and citations limited to retrieved chunks. Drafts are not sent to customers.
+- Commands: `ruff check .`, `ruff format --check .`, `python -m pytest -q`, and `python -m pip_audit`.
+- Results: 16 local tests passed with one third-party deprecation warning. PostgreSQL query compilation passed; it was not run against PostgreSQL. Dependency audit reported no known vulnerabilities in audited packages and skipped this unpublished project.
+- Concepts: citation identifiers are checked against the retrieved set; this is not proof that an answer is factually supported, so human review remains necessary.
+- Limitations: Redis, PostgreSQL/pgvector, hosted embeddings, and answer generation have not been tested end to end. The endpoint runs provider requests synchronously, with no execution history or approval workflow. Docker verification is deferred.
+- Next: run the complete vertical slice against PostgreSQL, Redis, and an approved provider; then add ticket management and controlled workflows.

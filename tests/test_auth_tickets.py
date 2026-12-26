@@ -168,3 +168,40 @@ def test_worker_retries_transient_failure(client, monkeypatch):
     worker.ingest_task.apply(args=[document_id]).get(propagate=True)
     assert len(attempts) == 2
     assert api.get(f"/api/v1/documents/{document_id}", headers=auth).json()["status"] == "ready"
+
+
+def test_draft_answer_uses_ticket_tenant_and_returns_citations(client, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.ai import GeneratedAnswer
+    from app.api import answers
+
+    api, _ = client
+    first = register_and_login(api, "one@example.com")
+    second = register_and_login(api, "two@example.com")
+    ticket = api.post(
+        "/api/v1/tickets", json={"title": "Help", "description": "Question"}, headers=first
+    ).json()
+    chunk = SimpleNamespace(
+        id="chunk-1", document_id="doc-1", content="evidence", page=1, position=0
+    )
+    observed = []
+    monkeypatch.setattr(answers, "embed_texts", lambda _: [[0.1] * 1536])
+
+    def retrieve(_db, org_id, _vector):
+        observed.append(org_id)
+        return [(chunk, "guide.txt")]
+
+    monkeypatch.setattr(answers, "retrieve_chunks", retrieve)
+    monkeypatch.setattr(
+        answers,
+        "generate_answer",
+        lambda *_: GeneratedAnswer(answer="Draft", citations=["chunk-1"]),
+    )
+    url = f"/api/v1/tickets/{ticket['id']}/draft-answer"
+    assert api.post(url, headers=second).status_code == 404
+    assert not observed
+    response = api.post(url, headers=first)
+    assert response.status_code == 200
+    assert response.json()["citations"][0]["document_id"] == "doc-1"
+    assert len(observed) == 1

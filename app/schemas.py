@@ -69,3 +69,16 @@ class DocumentOut(BaseModel):
     status: str
     error: str | None
     created_at: datetime
+
+
+class Citation(BaseModel):
+    document_id: str
+    chunk_id: str
+    filename: str
+    page: int
+    position: int
+
+
+class AnswerOut(BaseModel):
+    answer: str
+    citations: list[Citation]

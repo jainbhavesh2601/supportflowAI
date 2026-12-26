@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     ai_api_key: SecretStr | None = None
     ai_base_url: str | None = None
     embedding_model: str | None = None
+    answer_model: str | None = None
 
 
 @lru_cache
