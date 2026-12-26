@@ -1,0 +1,23 @@
+Project: SupportFlow AI
+Purpose: A multi-tenant platform for managing support tickets and generating grounded assistance.
+Stack: Python, FastAPI, PostgreSQL with pgvector, SQLAlchemy, Alembic, Redis, Celery, Docker, and pytest.
+
+## Available skills and tools
+
+The session provides document, PDF, spreadsheet, presentation, browser, and other specialized skills. Use a skill only when relevant and available in the current session. Python, Git, Docker, and uv are installed; sandbox restrictions may require approved execution outside the sandbox. Never assume an unlisted tool is available.
+
+## Architecture
+
+A modular FastAPI application serves versioned endpoints. PostgreSQL stores organization-scoped data and vector embeddings; Redis and Celery handle background work. Hosted AI providers are configurable and require credentials supplied through environment variables. Document chunks provide traceable citations. Workers and API endpoints must enforce tenant isolation.
+
+## Conventions
+
+Use small modules, type annotations, Pydantic validation, SQLAlchemy transactions, and Alembic migrations. Never commit secrets, private data, or .env files. Validate AI output, enforce authorization for tenant data, and surface failures. Update tests and documentation with behavior changes.
+
+## Commands
+
+Create an environment and install dependencies: `python -m venv .venv`, then `.venv/Scripts/python -m pip install -e '.[dev]'` on Windows (use `.venv/bin/python` on Unix). Run checks with `ruff check .`, `ruff format --check .`, `pytest`, and `pip-audit`. Run the API with `uvicorn app.main:app --reload`. After migrations are implemented, apply them with `alembic upgrade head`. Run the container skeleton with `docker compose up --build` after configuring `.env`.
+
+## Deployment
+
+Use the deployment instructions in README.md. Supply secrets through a deployment secret manager, configure TLS and persistent PostgreSQL storage, run migrations as a release step, and run API and worker processes separately. Never use development credentials in production.
