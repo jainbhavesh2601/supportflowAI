@@ -6,6 +6,8 @@ Stack: Python, FastAPI, PostgreSQL with pgvector, SQLAlchemy, Alembic, Redis, Ce
 
 The session provides document, PDF, spreadsheet, presentation, browser, and other specialized skills. Use a skill only when relevant and available in the current session. Python, Git, Docker, and uv are installed; sandbox restrictions may require approved execution outside the sandbox. Never assume an unlisted tool is available.
 
+Locally installed skills include `caveman` (concise communication), `ponytail` (small, complete coding changes), `unslop` (UI design refinement), and `context7-mcp` (library documentation). Skill availability depends on the session. Context7 documentation lookups also require its MCP tools to be connected; installation of its skill alone does not provide them.
+
 ## Architecture
 
 A modular FastAPI application serves versioned endpoints. PostgreSQL stores organization-scoped data and vector embeddings; Redis and Celery handle background work. Hosted AI providers are configurable and require credentials supplied through environment variables. Document chunks provide traceable citations. Workers and API endpoints must enforce tenant isolation.
