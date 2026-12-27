@@ -69,6 +69,61 @@ def test_ticket_tenant_isolation_and_authentication(client):
     assert api.get(url, headers={"Authorization": f"Bearer {expired}"}).status_code == 401
 
 
+def test_ticket_listing_filters_sorting_pagination_and_updates(client):
+    api, _ = client
+    first = register_and_login(api, "first@example.com")
+    second = register_and_login(api, "second@example.com")
+    ids = {}
+    for title in ("Zulu", "Alpha", "Middle"):
+        response = api.post(
+            "/api/v1/tickets", json={"title": title, "description": "Details"}, headers=first
+        )
+        assert response.status_code == 201
+        ids[title] = response.json()["id"]
+    api.post("/api/v1/tickets", json={"title": "Other", "description": "Private"}, headers=second)
+    url = f"/api/v1/tickets/{ids['Middle']}"
+    assert api.patch(url, json={"status": "closed"}, headers=second).status_code == 404
+    assert api.patch(url, json={"status": "closed"}, headers=first).json()["status"] == "closed"
+    page = api.get(
+        "/api/v1/tickets?sort_by=title&direction=asc&limit=1&offset=1", headers=first
+    ).json()
+    assert page["total"] == 3
+    assert [item["title"] for item in page["items"]] == ["Middle"]
+    closed = api.get("/api/v1/tickets?status=closed", headers=first).json()
+    assert closed["total"] == 1 and closed["items"][0]["id"] == ids["Middle"]
+    for payload in ({}, {"title": None}, {"status": "bad"}, {"organization_id": "other"}):
+        assert api.patch(url, json=payload, headers=first).status_code == 422
+    assert api.get("/api/v1/tickets?limit=101", headers=first).status_code == 422
+
+
+def test_viewer_cannot_write_tickets(client):
+    from app.models import User
+
+    api, engine = client
+    auth = register_and_login(api, "viewer@example.com")
+    created = api.post(
+        "/api/v1/tickets", json={"title": "Help", "description": "Details"}, headers=auth
+    )
+    ticket_id = created.json()["id"]
+    with Session(engine) as db:
+        user = db.scalar(select(User).where(User.email == "viewer@example.com"))
+        user.role = "viewer"
+        db.commit()
+    assert api.get(f"/api/v1/tickets/{ticket_id}", headers=auth).status_code == 200
+    assert (
+        api.post(
+            "/api/v1/tickets", json={"title": "No", "description": "No"}, headers=auth
+        ).status_code
+        == 403
+    )
+    assert (
+        api.patch(
+            f"/api/v1/tickets/{ticket_id}", json={"status": "closed"}, headers=auth
+        ).status_code
+        == 403
+    )
+
+
 def test_validation_duplicate_registration_and_login(client):
     api, engine = client
     register_and_login(api, "one@example.com")

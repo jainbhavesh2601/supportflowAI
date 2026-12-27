@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class Register(BaseModel):
@@ -41,6 +42,7 @@ class UserOut(BaseModel):
 
 
 class TicketCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=20000)
 
@@ -60,6 +62,37 @@ class TicketOut(BaseModel):
     description: str
     status: str
     created_at: datetime
+
+
+class TicketUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, min_length=1, max_length=20000)
+    status: Literal["open", "in_progress", "closed"] | None = None
+
+    @field_validator("title", "description")
+    @classmethod
+    def nonblank(cls, value: str | None) -> str | None:
+        if value is not None:
+            value = value.strip()
+            if not value:
+                raise ValueError("must not be blank")
+        return value
+
+    @model_validator(mode="after")
+    def require_changes(self):
+        if not self.model_fields_set or any(
+            getattr(self, key) is None for key in self.model_fields_set
+        ):
+            raise ValueError("provide at least one non-null field")
+        return self
+
+
+class TicketPage(BaseModel):
+    items: list[TicketOut]
+    total: int
+    limit: int
+    offset: int
 
 
 class DocumentOut(BaseModel):
