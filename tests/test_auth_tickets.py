@@ -112,6 +112,13 @@ def test_viewer_cannot_write_tickets(client):
         db.commit()
     assert api.get(f"/api/v1/tickets/{ticket_id}", headers=auth).status_code == 200
     assert api.post(f"/api/v1/tickets/{ticket_id}/analyses", headers=auth).status_code == 403
+    assert api.post(f"/api/v1/tickets/{ticket_id}/draft-answer", headers=auth).status_code == 403
+    assert (
+        api.post(
+            "/api/v1/documents", files={"file": ("guide.txt", b"text")}, headers=auth
+        ).status_code
+        == 403
+    )
     assert (
         api.post(
             "/api/v1/tickets", json={"title": "No", "description": "No"}, headers=auth
@@ -144,6 +151,86 @@ def test_validation_duplicate_registration_and_login(client):
         == 401
     )
     assert api.post("/api/v1/auth/register", json={**duplicate, "email": "bad"}).status_code == 422
+
+
+def test_invitation_and_role_management(client):
+    from app.models import Invitation
+
+    api, engine = client
+    admin = register_and_login(api, "admin@example.com")
+    other = register_and_login(api, "other@example.com")
+    invite = api.post(
+        "/api/v1/organization/invitations",
+        json={"email": "Member@Example.com", "role": "viewer"},
+        headers=admin,
+    )
+    assert invite.status_code == 201 and invite.headers["cache-control"] == "no-store"
+    token = invite.json()["token"]
+    with Session(engine) as db:
+        stored = db.scalars(select(Invitation)).one()
+        assert token != stored.token_hash and token not in stored.token_hash
+    payload = {"token": token, "password": "member-password-123"}
+    accepted = api.post("/api/v1/invitations/accept", json=payload)
+    assert accepted.status_code == 201 and accepted.json()["role"] == "viewer"
+    assert api.post("/api/v1/invitations/accept", json=payload).status_code == 400
+    login = api.post(
+        "/api/v1/auth/login",
+        json={"email": "member@example.com", "password": "member-password-123"},
+    )
+    assert login.status_code == 200
+    member_auth = {"Authorization": "Bearer " + login.json()["access_token"]}
+    assert api.get("/api/v1/organization/members", headers=member_auth).status_code == 403
+    assert len(api.get("/api/v1/organization/members", headers=admin).json()) == 2
+    member_id = accepted.json()["id"]
+    assert (
+        api.patch(
+            "/api/v1/organization/members/" + member_id, json={"role": "agent"}, headers=other
+        ).status_code
+        == 404
+    )
+    assert (
+        api.patch(
+            "/api/v1/organization/members/" + member_id, json={"role": "agent"}, headers=admin
+        ).status_code
+        == 200
+    )
+    assert (
+        api.post(
+            "/api/v1/tickets", json={"title": "Help", "description": "Issue"}, headers=member_auth
+        ).status_code
+        == 201
+    )
+    members = api.get("/api/v1/organization/members", headers=admin).json()
+    admin_id = next(member["id"] for member in members if member["role"] == "admin")
+    assert (
+        api.patch(
+            "/api/v1/organization/members/" + admin_id, json={"role": "viewer"}, headers=admin
+        ).status_code
+        == 403
+    )
+
+
+def test_expired_invitation_cannot_be_accepted(client):
+    from app.models import Invitation
+
+    api, engine = client
+    admin = register_and_login(api, "admin@example.com")
+    invite = api.post(
+        "/api/v1/organization/invitations",
+        json={"email": "member@example.com", "role": "agent"},
+        headers=admin,
+    )
+    with Session(engine) as db:
+        invitation = db.scalars(select(Invitation)).one()
+        invitation.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        db.commit()
+    assert (
+        api.post(
+            "/api/v1/invitations/accept",
+            json={"token": invite.json()["token"], "password": "member-password-123"},
+        ).status_code
+        == 400
+    )
 
 
 def test_ticket_analysis_queue_snapshot_history_and_tenant_isolation(client, monkeypatch):

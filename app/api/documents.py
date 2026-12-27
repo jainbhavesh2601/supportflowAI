@@ -5,6 +5,7 @@ from kombu.exceptions import OperationalError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.tickets import ticket_editor
 from app.db import get_db
 from app.extraction import MAX_BYTES
 from app.models import Document, User
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_202_ACCEPTED)
 async def upload_document(
-    file: UploadFile = File(), user: User = Depends(current_user), db: Session = Depends(get_db)
+    file: UploadFile = File(), user: User = Depends(ticket_editor), db: Session = Depends(get_db)
 ):
     filename = PurePath((file.filename or "").replace("\\", "/")).name
     if len(filename) > 255 or not filename.lower().endswith((".txt", ".pdf")):

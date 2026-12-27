@@ -5,17 +5,19 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.ai import embed_texts, generate_answer
+from app.api.tickets import ticket_editor
 from app.db import get_db
 from app.models import Ticket, User
 from app.retrieval import retrieve_chunks
 from app.schemas import AnswerOut, Citation
-from app.security import current_user
 
 router = APIRouter(prefix="/tickets", tags=["answers"])
 
 
 @router.post("/{ticket_id}/draft-answer", response_model=AnswerOut)
-def draft_answer(ticket_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def draft_answer(
+    ticket_id: str, user: User = Depends(ticket_editor), db: Session = Depends(get_db)
+):
     ticket = db.scalar(
         select(Ticket).where(Ticket.id == ticket_id, Ticket.organization_id == user.organization_id)
     )
