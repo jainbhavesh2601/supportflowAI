@@ -27,3 +27,10 @@
 - Concepts: citation identifiers are checked against the retrieved set; this is not proof that an answer is factually supported, so human review remains necessary.
 - Limitations: Redis, PostgreSQL/pgvector, hosted embeddings, and answer generation have not been tested end to end. The endpoint runs provider requests synchronously, with no execution history or approval workflow. Docker verification is deferred.
 - Next: run the complete vertical slice against PostgreSQL, Redis, and an approved provider; then add ticket management and controlled workflows.
+
+## Ollama configuration
+
+- Added an optional 1,536-dimension embedding request and documented local Ollama configuration without an OpenAI key. Existing embedding data is unchanged; switching models requires a clean index or deliberate re-embedding.
+- Commands: `ruff check .`, `ruff format --check .`, `python -m pytest -q`, and a read-only request to Ollama's model list.
+- Results: 17 tests passed; lint and formatting passed. One third-party test-client deprecation warning remains.
+- The Ollama server was reachable, but listed no installed models. No inference or model download was performed; PostgreSQL and Redis integration remain unverified.

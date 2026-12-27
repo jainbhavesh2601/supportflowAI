@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     ai_api_key: SecretStr | None = None
     ai_base_url: str | None = None
     embedding_model: str | None = None
+    embedding_request_dimensions: int | None = Field(default=None, ge=1536, le=1536)
     answer_model: str | None = None
 
 

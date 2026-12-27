@@ -1,4 +1,4 @@
-"""Hosted embedding client. Credentials and provider URL must be configured."""
+"""OpenAI-compatible client for configured local or hosted providers."""
 
 import json
 import math
@@ -13,10 +13,13 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     settings = get_settings()
     if not settings.ai_base_url or not settings.ai_api_key or not settings.embedding_model:
         raise RuntimeError("Embedding provider is not configured")
+    payload = {"model": settings.embedding_model, "input": texts}
+    if settings.embedding_request_dimensions is not None:
+        payload["dimensions"] = settings.embedding_request_dimensions
     response = httpx.post(
         f"{settings.ai_base_url.rstrip('/')}/embeddings",
         headers={"Authorization": f"Bearer {settings.ai_api_key.get_secret_value()}"},
-        json={"model": settings.embedding_model, "input": texts},
+        json=payload,
         timeout=60,
     )
     response.raise_for_status()
