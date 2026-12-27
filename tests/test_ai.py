@@ -1,6 +1,6 @@
 import pytest
 
-from app.ai import embed_texts, generate_answer
+from app.ai import analyze_ticket, embed_texts, generate_answer
 from app.config import get_settings
 
 
@@ -107,6 +107,29 @@ def test_answer_rejects_unknown_citation(monkeypatch):
     monkeypatch.setattr("app.ai.httpx.post", lambda *args, **kwargs: Response())
     with pytest.raises(ValueError, match="Invalid source citation"):
         generate_answer("question", [{"id": "allowed", "content": "source"}])
+    get_settings.cache_clear()
+
+
+def test_ticket_analysis_rejects_invalid_output(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("JWT_SECRET", "test-only-secret-at-least-32-characters")
+    monkeypatch.setenv("AI_API_KEY", "test-key")
+    monkeypatch.setenv("AI_BASE_URL", "https://example.invalid/v1")
+    get_settings.cache_clear()
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            content = (
+                '{"category":"made-up","priority":"high","sentiment":"neutral","summary":"Test"}'
+            )
+            return {"choices": [{"message": {"content": content}}]}
+
+    monkeypatch.setattr("app.ai.httpx.post", lambda *args, **kwargs: Response())
+    with pytest.raises(ValueError, match="Invalid ticket analysis response"):
+        analyze_ticket("title", "description", "test-model")
     get_settings.cache_clear()
 
 

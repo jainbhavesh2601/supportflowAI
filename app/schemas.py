@@ -95,6 +95,20 @@ class TicketPage(BaseModel):
     offset: int
 
 
+class TicketAnalysisOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    ticket_id: str
+    model: str
+    status: str
+    category: str | None
+    priority: str | None
+    sentiment: str | None
+    summary: str | None
+    error: str | None
+    created_at: datetime
+
+
 class DocumentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str

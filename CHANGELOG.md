@@ -10,3 +10,4 @@
 - Added optional embedding dimension requests and local Ollama configuration guidance.
 - Added 768-dimensional Nomic embedding storage while preserving legacy vectors and isolating retrieval by embedding model.
 - Added ticket listing, status filters, sorting, pagination, editing, and editor-only ticket writes.
+- Added queued, schema-validated ticket analysis for category, priority, sentiment, and summary with tenant-scoped execution history and failure states.

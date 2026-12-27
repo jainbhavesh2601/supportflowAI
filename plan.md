@@ -10,3 +10,5 @@ Work in a phase or feature branch, document each phase under `docs/phases/`, and
 6. Demonstration and release: interface, documentation, and full acceptance checks.
 
 Acceptance requires clean migrations, verified tenant isolation, tests, container startup, and either deployment or complete deployment instructions. Hosted AI calls require explicit approval and credentials before use.
+
+Current status: the first vertical slice passed a synthetic end-to-end test with isolated PostgreSQL, Redis, and local Ollama. Phase 2 is in progress: ticket management and on-request analysis are implemented; access management and automated workflows remain. The user's saved Compose hostnames have not been verified from the host environment.

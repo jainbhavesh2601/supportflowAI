@@ -18,6 +18,7 @@ def client(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite://")
     monkeypatch.setenv("JWT_SECRET", "test-only-secret-at-least-32-characters")
     monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1536")
+    monkeypatch.setenv("ANSWER_MODEL", "test-answer-model")
     monkeypatch.delenv("EMBEDDING_REQUEST_DIMENSIONS", raising=False)
     get_settings.cache_clear()
     engine = create_engine(
@@ -110,6 +111,7 @@ def test_viewer_cannot_write_tickets(client):
         user.role = "viewer"
         db.commit()
     assert api.get(f"/api/v1/tickets/{ticket_id}", headers=auth).status_code == 200
+    assert api.post(f"/api/v1/tickets/{ticket_id}/analyses", headers=auth).status_code == 403
     assert (
         api.post(
             "/api/v1/tickets", json={"title": "No", "description": "No"}, headers=auth
@@ -142,6 +144,118 @@ def test_validation_duplicate_registration_and_login(client):
         == 401
     )
     assert api.post("/api/v1/auth/register", json={**duplicate, "email": "bad"}).status_code == 422
+
+
+def test_ticket_analysis_queue_snapshot_history_and_tenant_isolation(client, monkeypatch):
+    from app import worker
+    from app.ai import TicketAnalysisResult
+
+    api, engine = client
+    first = register_and_login(api, "first@example.com")
+    second = register_and_login(api, "second@example.com")
+    ticket = api.post(
+        "/api/v1/tickets",
+        json={"title": "Billing issue", "description": "Charged twice"},
+        headers=first,
+    ).json()
+    queued = []
+    monkeypatch.setattr(worker.analyze_task, "delay", lambda job_id: queued.append(job_id))
+    monkeypatch.setattr(worker, "get_engine", lambda: engine)
+    observed = []
+
+    def analyze(title, description, model):
+        observed.append((title, description, model))
+        return TicketAnalysisResult(
+            category="billing", priority="high", sentiment="negative", summary="Charged twice"
+        )
+
+    monkeypatch.setattr(worker, "analyze_ticket", analyze)
+    base = f"/api/v1/tickets/{ticket['id']}/analyses"
+    assert api.post(base, headers=second).status_code == 404
+    response = api.post(base, headers=first)
+    assert response.status_code == 202 and response.json()["status"] == "queued"
+    job_id = response.json()["id"]
+    assert queued == [job_id]
+    assert (
+        api.patch(
+            f"/api/v1/tickets/{ticket['id']}", json={"title": "Changed"}, headers=first
+        ).status_code
+        == 200
+    )
+    worker.analyze_ticket_record(job_id)
+    result = api.get(base + "/" + job_id, headers=first).json()
+    assert result["status"] == "complete" and result["category"] == "billing"
+    assert observed == [("Billing issue", "Charged twice", "test-answer-model")]
+    assert len(api.get(base, headers=first).json()) == 1
+    assert api.get(base + "/" + job_id, headers=second).status_code == 404
+    assert api.get(base, headers=second).status_code == 404
+
+
+def test_ticket_analysis_failure_is_recorded(client, monkeypatch):
+    from app import worker
+
+    api, engine = client
+    auth = register_and_login(api, "first@example.com")
+    ticket = api.post(
+        "/api/v1/tickets", json={"title": "Help", "description": "Details"}, headers=auth
+    ).json()
+    base = f"/api/v1/tickets/{ticket['id']}/analyses"
+    monkeypatch.setattr(worker.analyze_task, "delay", lambda _: None)
+    monkeypatch.setattr(worker, "get_engine", lambda: engine)
+    response = api.post(base, headers=auth)
+    analysis_id = response.json()["id"]
+
+    def invalid(*_):
+        raise ValueError("invalid model output")
+
+    monkeypatch.setattr(worker, "analyze_ticket", invalid)
+    result = worker.analyze_task.apply(args=[analysis_id], throw=False)
+    assert result.failed()
+    status_response = api.get(base + "/" + analysis_id, headers=auth).json()
+    assert status_response["status"] == "failed"
+    assert status_response["category"] is None
+
+
+def test_ticket_analysis_retry_and_queue_failure(client, monkeypatch):
+    import httpx
+
+    from app import worker
+    from app.ai import TicketAnalysisResult
+
+    api, engine = client
+    auth = register_and_login(api, "first@example.com")
+    ticket = api.post(
+        "/api/v1/tickets", json={"title": "Help", "description": "Details"}, headers=auth
+    ).json()
+    base = f"/api/v1/tickets/{ticket['id']}/analyses"
+    monkeypatch.setattr(worker.analyze_task, "delay", lambda _: None)
+    monkeypatch.setattr(worker, "get_engine", lambda: engine)
+    analysis_id = api.post(base, headers=auth).json()["id"]
+    attempts = []
+
+    def flaky(*_):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise httpx.ConnectError("temporary")
+        return TicketAnalysisResult(
+            category="other", priority="low", sentiment="neutral", summary="Help"
+        )
+
+    monkeypatch.setattr(worker, "analyze_ticket", flaky)
+    worker.analyze_task.apply(args=[analysis_id]).get(propagate=True)
+    assert len(attempts) == 2
+    assert api.get(base + "/" + analysis_id, headers=auth).json()["status"] == "complete"
+
+    def unavailable(_):
+        raise OSError("queue unavailable")
+
+    monkeypatch.setattr(worker.analyze_task, "delay", unavailable)
+    assert api.post(base, headers=auth).status_code == 503
+    history = api.get(base, headers=auth).json()
+    assert any(
+        item["status"] == "failed" and item["error"] == "Unable to queue analysis"
+        for item in history
+    )
 
 
 def test_upload_worker_and_tenant_isolation(client, monkeypatch):
