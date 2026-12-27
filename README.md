@@ -34,7 +34,15 @@ ANSWER_MODEL=llama3.2
 
 Use the same embedding model and dimensions for ingestion and retrieval. Changing models requires a separate clean index or a deliberate re-embedding process; do not mix existing vectors across models. The migration preserves legacy vectors but excludes them from retrieval because their embedding model was not recorded. No automatic re-ingestion is performed.
 
-For the container skeleton, copy `.env.example` to `.env` and set a strong `POSTGRES_PASSWORD` and `JWT_SECRET`; ensure the password in `DATABASE_URL` matches and is URL-encoded if necessary. Run `docker compose up --build`, then apply migrations as a separate release step. Container startup has not been verified. Do not use example values in production.
+For Docker Compose, copy `.env.example` to `.env` and set a strong `POSTGRES_PASSWORD` and `JWT_SECRET`; ensure the password in `DATABASE_URL` matches and is URL-encoded if necessary. Set `DOCKER_AI_BASE_URL=http://host.docker.internal:11434/v1` when Ollama runs on the Windows host; `AI_BASE_URL` remains the host-side address. Run migrations before starting the worker:
+
+```powershell
+docker compose up -d db redis
+docker compose run --rm --build api alembic upgrade head
+docker compose up -d --build
+```
+
+Compose starts PostgreSQL, Redis, the API, and a worker. The full flow passed an isolated Compose test with a temporary database and local Ollama; the application's persistent database still needs the migration command above. Do not use example credentials in production.
 
 ## Deployment status
 

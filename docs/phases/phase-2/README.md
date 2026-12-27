@@ -26,3 +26,12 @@
 - Concepts: invitation tokens are stored as hashes and consumed atomically; tenant filtering applies to member management and data access.
 - Limitations: the initial administrator cannot be changed or transferred; invitation revocation and rate limiting are not implemented. Automated analysis at ticket creation, human approval, and escalation remain outstanding.
 - Next: controlled approval and escalation workflows, followed by operational hardening.
+
+## Compose integration and migration fix
+
+- Fixed Alembic handling of percent-encoded database URLs, added a Compose worker, and added `DOCKER_AI_BASE_URL` for Ollama running on the host. The local `.env` was configured with Nomic's 768 dimensions and the Docker-to-host Ollama address.
+- Commands: `docker compose config --quiet`, isolated `docker compose up --build -d`, `alembic upgrade head`, `alembic check`, a synthetic API/worker integration script, `ruff check .`, `ruff format --check .`, `python -m pytest -q`, and `python -m pip_audit`.
+- Results: the isolated Compose stack passed clean PostgreSQL migrations, invitation and role checks, Redis/Celery ingestion and analysis, cited local Ollama answers, and cross-tenant denial. The migration regression suite passed with encoded URL characters.
+- Concepts: container `localhost` points at the container; host Ollama requires a reachable host address. Percent-encoded URL characters must reach the SQLAlchemy engine unchanged.
+- Limitations: tests used a temporary database, not the user's persistent database. The user must run the documented migration before starting their persistent worker. Automated analysis on ticket creation, approval, escalation, and operational hardening remain outstanding.
+- Next: controlled approval and escalation workflows.
