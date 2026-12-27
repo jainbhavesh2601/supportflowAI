@@ -4,6 +4,15 @@ from app.ai import embed_texts, generate_answer
 from app.config import get_settings
 
 
+@pytest.fixture(autouse=True)
+def isolate_embedding_configuration(monkeypatch):
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1536")
+    monkeypatch.delenv("EMBEDDING_REQUEST_DIMENSIONS", raising=False)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 def test_embedding_request_dimensions(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite://")
     monkeypatch.setenv("JWT_SECRET", "test-only-secret-at-least-32-characters")
@@ -32,6 +41,28 @@ def test_embedding_request_dimensions(monkeypatch):
     get_settings.cache_clear()
     embed_texts(["sample"])
     assert "dimensions" not in requests[1]
+    get_settings.cache_clear()
+
+
+def test_nomic_embedding_uses_768_dimensions(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("JWT_SECRET", "test-only-secret-at-least-32-characters")
+    monkeypatch.setenv("AI_API_KEY", "ollama")
+    monkeypatch.setenv("AI_BASE_URL", "http://localhost:11434/v1")
+    monkeypatch.setenv("EMBEDDING_MODEL", "nomic-embed-text")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "768")
+    monkeypatch.delenv("EMBEDDING_REQUEST_DIMENSIONS", raising=False)
+    get_settings.cache_clear()
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": [{"index": 0, "embedding": [0.1] * 768}]}
+
+    monkeypatch.setattr("app.ai.httpx.post", lambda *args, **kwargs: Response())
+    assert len(embed_texts(["sample"])[0]) == 768
     get_settings.cache_clear()
 
 

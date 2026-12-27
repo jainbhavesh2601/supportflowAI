@@ -8,3 +8,4 @@
 - Added bounded PDF/text upload and extraction, document status, chunk storage, configurable embeddings, and a Celery ingestion worker with transient retry handling.
 - Added tenant-scoped vector retrieval and a draft-answer endpoint with validated source citations; live infrastructure and provider verification remain outstanding.
 - Added optional embedding dimension requests and local Ollama configuration guidance.
+- Added 768-dimensional Nomic embedding storage while preserving legacy vectors and isolating retrieval by embedding model.

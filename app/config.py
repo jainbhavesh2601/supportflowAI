@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,8 +14,17 @@ class Settings(BaseSettings):
     ai_api_key: SecretStr | None = None
     ai_base_url: str | None = None
     embedding_model: str | None = None
-    embedding_request_dimensions: int | None = Field(default=None, ge=1536, le=1536)
+    embedding_dimensions: int = Field(default=1536)
+    embedding_request_dimensions: int | None = None
     answer_model: str | None = None
+
+    @model_validator(mode="after")
+    def validate_embedding_dimensions(self):
+        if self.embedding_dimensions not in (768, 1536):
+            raise ValueError("embedding_dimensions must be 768 or 1536")
+        if self.embedding_request_dimensions not in (None, self.embedding_dimensions):
+            raise ValueError("requested dimensions must match embedding_dimensions")
+        return self
 
 
 @lru_cache

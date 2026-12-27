@@ -17,6 +17,8 @@ from app.models import Organization
 def client(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite://")
     monkeypatch.setenv("JWT_SECRET", "test-only-secret-at-least-32-characters")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1536")
+    monkeypatch.delenv("EMBEDDING_REQUEST_DIMENSIONS", raising=False)
     get_settings.cache_clear()
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
@@ -115,6 +117,28 @@ def test_upload_worker_and_tenant_isolation(client, monkeypatch):
         assert chunks[0].content == "Helpful documentation"
         assert chunks[0].page == 1
         assert len(chunks[0].embedding) == 1536
+
+
+def test_nomic_worker_stores_768_vector_and_model(client, monkeypatch):
+    from app import worker
+    from app.models import DocumentChunk
+
+    api, engine = client
+    monkeypatch.setenv("EMBEDDING_MODEL", "nomic-embed-text")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "768")
+    monkeypatch.delenv("EMBEDDING_REQUEST_DIMENSIONS", raising=False)
+    get_settings.cache_clear()
+    auth = register_and_login(api, "nomic@example.com")
+    monkeypatch.setattr(worker.ingest_task, "delay", lambda _: None)
+    monkeypatch.setattr(worker, "get_engine", lambda: engine)
+    monkeypatch.setattr(worker, "embed_texts", lambda texts: [[0.1] * 768 for _ in texts])
+    response = api.post("/api/v1/documents", files={"file": ("guide.txt", b"text")}, headers=auth)
+    worker.ingest_document(response.json()["id"])
+    with Session(engine) as db:
+        chunk = db.scalars(select(DocumentChunk)).one()
+        assert len(chunk.embedding_768) == 768
+        assert chunk.embedding is None
+        assert chunk.embedding_model == "nomic-embed-text"
 
 
 def test_upload_rejects_bad_files_and_queue_failure(client, monkeypatch):

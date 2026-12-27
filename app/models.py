@@ -63,4 +63,10 @@ class DocumentChunk(Base):
     page: Mapped[int] = mapped_column(Integer)
     position: Mapped[int] = mapped_column(Integer)
     content: Mapped[str] = mapped_column(Text)
-    embedding: Mapped[list[float]] = mapped_column(Vector(1536).with_variant(JSON(), "sqlite"))
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(1536).with_variant(JSON(), "sqlite")
+    )
+    embedding_768: Mapped[list[float] | None] = mapped_column(
+        Vector(768).with_variant(JSON(), "sqlite")
+    )
+    embedding_model: Mapped[str | None] = mapped_column(String(255))

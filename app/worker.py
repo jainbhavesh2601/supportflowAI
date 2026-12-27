@@ -25,13 +25,16 @@ def ingest_document(document_id: str) -> None:
         db.commit()
         chunks = list(chunk_pages(extract_pages(document.content, document.filename)))
         vectors = []
+        settings = get_settings()
         for start in range(0, len(chunks), 32):
             vectors.extend(embed_texts([c["content"] for c in chunks[start : start + 32]]))
         db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document.id))
         db.add_all(
             DocumentChunk(
                 **chunk,
-                embedding=vector,
+                embedding=vector if settings.embedding_dimensions == 1536 else None,
+                embedding_768=vector if settings.embedding_dimensions == 768 else None,
+                embedding_model=settings.embedding_model,
                 organization_id=document.organization_id,
                 document_id=document.id,
             )

@@ -32,7 +32,7 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
         vectors = [indexed[i] for i in range(len(texts))]
         if any(
             not isinstance(vector, list)
-            or len(vector) != 1536
+            or len(vector) != settings.embedding_dimensions
             or any(
                 isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x)
                 for x in vector

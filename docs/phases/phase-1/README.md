@@ -34,3 +34,12 @@
 - Commands: `ruff check .`, `ruff format --check .`, `python -m pytest -q`, and a read-only request to Ollama's model list.
 - Results: 17 tests passed; lint and formatting passed. One third-party test-client deprecation warning remains.
 - The Ollama server was reachable, but listed no installed models. No inference or model download was performed; PostgreSQL and Redis integration remain unverified.
+
+## Nomic and end-to-end verification
+
+- Added a nullable 768-dimensional vector column and embedding model identity. The migration retains legacy 1,536-dimensional vectors; vectors without a recorded model are excluded from retrieval.
+- Commands: `ruff check app tests migrations --fix`, `ruff format app tests migrations`, `python -m pytest -q`, Alembic upgrades against isolated SQLite and PostgreSQL databases, and a synthetic end-to-end test using temporary PostgreSQL/pgvector and Redis containers plus local Ollama.
+- Results: 20 automated tests passed; isolated PostgreSQL migration preserved a legacy vector. The synthetic integration test passed registration, ticket creation, queued ingestion, 768-dimensional vector storage, tenant/model-scoped retrieval, and a cited Ollama draft.
+- Concepts: vectors from different models cannot safely be compared; unknown legacy vectors remain intact but are not retrieved.
+- Limitations: the user's configured PostgreSQL and Redis addresses currently use Compose-only hostnames, so direct Windows-hosted connections failed. Compose startup, human approval workflow, rate limiting, and crash recovery remain unverified or unimplemented.
+- Next: ticket management, filtering, pagination, and access controls.
