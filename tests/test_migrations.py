@@ -5,6 +5,16 @@ from sqlalchemy import create_engine, text
 from app.config import get_settings
 
 
+def test_migration_preserves_percent_in_database_url(tmp_path, monkeypatch):
+    database_path = tmp_path / "database%name.sqlite"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database_path.as_posix()}")
+    monkeypatch.setenv("JWT_SECRET", "test-only-secret-at-least-32-characters")
+    get_settings.cache_clear()
+    command.upgrade(Config("alembic.ini"), "head")
+    assert database_path.is_file()
+    get_settings.cache_clear()
+
+
 def test_nomic_migration_preserves_existing_chunks(tmp_path, monkeypatch):
     database_url = f"sqlite:///{(tmp_path / 'migration.db').as_posix()}"
     monkeypatch.setenv("DATABASE_URL", database_url)

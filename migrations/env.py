@@ -19,7 +19,7 @@ def run_migrations_offline():
 
 def run_migrations_online():
     options = config.get_section(config.config_ini_section, {})
-    options["sqlalchemy.url"] = get_settings().database_url.replace("%", "%%")
+    options["sqlalchemy.url"] = get_settings().database_url
     engine = engine_from_config(options, prefix="sqlalchemy.", poolclass=pool.NullPool)
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
