@@ -15,3 +15,4 @@
 - Fixed migration connections for percent-encoded database passwords. Added a Compose worker and a separate Docker-to-host AI URL setting; verified an isolated Compose flow with local Ollama.
 - Added review-only classify/retrieve/draft workflows, configurable escalation rules, administrator review for escalations, and tenant-scoped audit events.
 - Added a readiness endpoint that checks database access, Alembic migration heads, and Redis availability.
+- Added shared Redis-backed limits for authentication, invitations, uploads, and AI requests, with fail-closed behavior when Redis is unavailable.

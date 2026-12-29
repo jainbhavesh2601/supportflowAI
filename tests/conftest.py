@@ -15,6 +15,7 @@ def client(monkeypatch):
     monkeypatch.setenv("JWT_SECRET", "test-only-secret-at-least-32-characters")
     monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1536")
     monkeypatch.setenv("ANSWER_MODEL", "test-answer-model")
+    monkeypatch.setenv("RATE_LIMIT_ENABLED", "false")
     monkeypatch.delenv("EMBEDDING_REQUEST_DIMENSIONS", raising=False)
     get_settings.cache_clear()
     engine = create_engine(

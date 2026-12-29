@@ -1,12 +1,26 @@
 """Application entry point."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from app import health as checks
 from app.api import analysis, answers, auth, documents, members, tickets, workflows
+from app.rate_limit import RateLimitMiddleware
 
-app = FastAPI(title="SupportFlow AI", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    application.state.rate_limit_client = None
+    yield
+    client = application.state.rate_limit_client
+    if client is not None:
+        await client.aclose()
+
+
+app = FastAPI(title="SupportFlow AI", version="0.1.0", lifespan=lifespan)
+app.add_middleware(RateLimitMiddleware)
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(tickets.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
