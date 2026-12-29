@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     embedding_dimensions: int = Field(default=1536)
     embedding_request_dimensions: int | None = None
     answer_model: str | None = None
+    escalate_high_priority: bool = True
+    escalate_negative_sentiment: bool = True
 
     @model_validator(mode="after")
     def validate_embedding_dimensions(self):

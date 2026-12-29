@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -101,3 +101,40 @@ class DocumentChunk(Base):
         Vector(768).with_variant(JSON(), "sqlite")
     )
     embedding_model: Mapped[str | None] = mapped_column(String(255))
+
+
+class SupportWorkflow(Base):
+    __tablename__ = "support_workflows"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.id"), index=True)
+    requested_by_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    ticket_title: Mapped[str] = mapped_column(String(200))
+    ticket_description: Mapped[str] = mapped_column(Text)
+    answer_model: Mapped[str] = mapped_column(String(255))
+    embedding_model: Mapped[str] = mapped_column(String(255))
+    embedding_dimensions: Mapped[int] = mapped_column(Integer)
+    escalate_high_priority: Mapped[bool] = mapped_column(Boolean)
+    escalate_negative_sentiment: Mapped[bool] = mapped_column(Boolean)
+    escalated: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(24), default="queued")
+    analysis: Mapped[dict | None] = mapped_column(JSON)
+    escalation_reasons: Mapped[list | None] = mapped_column(JSON)
+    generated_answer: Mapped[str | None] = mapped_column(Text)
+    citations: Mapped[list | None] = mapped_column(JSON)
+    reviewed_answer: Mapped[str | None] = mapped_column(Text)
+    review_reason: Mapped[str | None] = mapped_column(Text)
+    reviewed_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class WorkflowEvent(Base):
+    __tablename__ = "workflow_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    workflow_id: Mapped[str] = mapped_column(ForeignKey("support_workflows.id"), index=True)
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
