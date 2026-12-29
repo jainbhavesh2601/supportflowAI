@@ -64,7 +64,7 @@ docker compose run --rm --build api alembic upgrade head
 docker compose up -d --build
 ```
 
-Compose starts PostgreSQL, Redis, the API, and a worker. The full flow passed an isolated Compose test with a temporary database and local Ollama; the application's persistent database still needs the migration command above. Do not use example credentials in production.
+Compose starts PostgreSQL, Redis, the API, and a worker. The API binds to localhost by default; use `API_PORT` to change the host port. Its container health check uses `/ready`. The full flow passed an isolated Compose test with a temporary database and local Ollama; the application's persistent database still needs the migration command above. Do not use example credentials in production.
 
 When upgrading an existing installation to the job-fencing migration, let active jobs finish and stop old worker processes before applying migrations. Older worker versions do not enforce attempt fencing. Restart workers using the new image after the migration; legacy in-flight jobs without attempt metadata require operator investigation.
 
@@ -76,4 +76,4 @@ To run these tests locally, provide `SUPPORTFLOW_TEST_DATABASE_URL` for a **disp
 
 ## Deployment status
 
-Production deployment instructions will be completed with the operational hardening milestone. This skeleton is not production-ready.
+See [deployment and operations](docs/deployment.md) for configuration, release checks, and recovery guidance. The application is not yet production-ready; the guide identifies the remaining blockers.

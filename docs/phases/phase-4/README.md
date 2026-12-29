@@ -1,5 +1,7 @@
 # Phase 4: Operational hardening
 
+Final local checks: `ruff check .` and `ruff format --check .` passed; the default pytest run passed 51 tests and skipped four opt-in integration tests. All four integration tests passed separately against disposable PostgreSQL and Redis. `pip-audit` found no known vulnerabilities in published dependencies; the local project itself could not be audited through PyPI. `docker compose config --quiet` passed. Hosted CI has not yet run, and one third-party TestClient deprecation warning remains.
+
 ## Dependency readiness
 
 - Added `/ready` checks for database connectivity, current Alembic migration heads, and Redis connectivity. `/health` remains a liveness check.
@@ -39,6 +41,16 @@
 - Concepts: equivalent verification paths reduce account-existence timing differences; expensive hashing should not extend a database row lock unnecessarily.
 - Limitations: timing differences are reduced, not mathematically eliminated. Token revocation, broad security auditing, and further deployment hardening remain outstanding.
 - Next: deployment guidance and Compose readiness checks.
+
+## Deployment guidance and Compose readiness
+
+- Bound the Compose API to localhost by default, added an API health check based on `/ready`, and documented staging release steps, secrets, proxy trust, backups, monitoring, and recovery.
+- Files changed: Compose and example configuration, deployment guide, README, changelog, and plan.
+- Commands: `docker compose config --quiet`, an isolated Compose build and migration, a synthetic API/worker/Ollama workflow and retry test, and `docker inspect` of API health.
+- Results: the isolated Compose stack passed migration, readiness, rate-limited authentication, ingestion, reviewed workflow, and audited retry checks; Docker reported the API container healthy.
+- Concepts: liveness is distinct from readiness; a localhost binding requires an explicitly configured TLS reverse proxy for remote access.
+- Limitations: the deployment guide describes a staging baseline and production blockers, not a completed production deployment. Dependencies are not locked. The test used a temporary database and did not migrate the user's persistent database.
+- Next: finish outstanding production safeguards, then build and validate the user-facing demonstration.
 
 ## Real-service CI coverage
 
