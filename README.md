@@ -14,6 +14,8 @@ The API is not production-ready: token revocation, administrator transfer, and t
 
 Redis-backed limits protect login, registration and invitation creation/acceptance, document uploads, and ticket AI requests. Defaults per client address are 10 logins, 5 registration/invitation requests, 10 uploads, and 20 AI requests per 60 seconds. Exceeding a limit returns HTTP 429 with `Retry-After`. Protected operations return 503 if Redis is unavailable; `/health` and `/ready` remain accessible. Configure `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_LOGIN`, `RATE_LIMIT_REGISTRATION`, `RATE_LIMIT_UPLOAD`, and `RATE_LIMIT_AI` as needed. `RATE_LIMIT_ENABLED=false` is for isolated development or tests, not production. Other routes are not yet rate-limited.
 
+`RATE_LIMIT_KEY_PREFIX` separates counters belonging to different deployments sharing Redis. Use the same prefix across all API instances of one deployment, and different prefixes for separate deployments.
+
 The limiter uses the client address supplied by the ASGI server and does not directly trust `X-Forwarded-For`. Behind a reverse proxy, configure the server to trust forwarded addresses only from your own proxies and ensure the proxy removes untrusted forwarded headers; otherwise limits can be bypassed or all clients can share one limit. Per-address limits can also affect users behind shared networks.
 
 To request a background ticket analysis, call `POST /api/v1/tickets/{id}/analyses`, then poll `GET /api/v1/tickets/{id}/analyses/{analysis_id}`. The result contains a category (`billing`, `technical`, `account`, or `other`), priority (`low`, `medium`, `high`, or `urgent`), sentiment (`negative`, `neutral`, or `positive`), and summary. `GET /api/v1/tickets/{id}/analyses` lists prior analyses. Each record stores the model and ticket snapshot used. These are advisory results, generated on request; they do not change the ticket or send a response. Review them before relying on them.
@@ -57,6 +59,12 @@ docker compose up -d --build
 ```
 
 Compose starts PostgreSQL, Redis, the API, and a worker. The full flow passed an isolated Compose test with a temporary database and local Ollama; the application's persistent database still needs the migration command above. Do not use example credentials in production.
+
+## Integration tests
+
+The default `pytest` run skips tests requiring external services. CI separately starts disposable PostgreSQL with pgvector and Redis, then exercises migrations, readiness, shared rate limits, background ingestion, vector retrieval, and tenant isolation. Test embeddings are substituted only in the test process; no AI provider is called. CI's password-free PostgreSQL configuration is restricted to its disposable service and must never be used for a deployment.
+
+To run these tests locally, provide `SUPPORTFLOW_TEST_DATABASE_URL` for a **disposable local PostgreSQL database named `supportflow_test`** and `SUPPORTFLOW_TEST_REDIS_URL` for local Redis database 15, then run `pytest tests/integration -q`. The tests apply migrations and create synthetic rows and queue entries; never point them at a database or Redis instance containing important data. Without both variables the integration tests are skipped.
 
 ## Deployment status
 

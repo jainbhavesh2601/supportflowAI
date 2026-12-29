@@ -1,0 +1,141 @@
+"""Opt-in integration checks. Use only disposable local test services."""
+
+import os
+import time
+from urllib.parse import urlparse
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import get_engine
+from app.main import app
+from app.models import DocumentChunk, User
+from app.retrieval import retrieve_chunks
+
+
+@pytest.fixture
+def services(monkeypatch):
+    database_url = os.getenv("SUPPORTFLOW_TEST_DATABASE_URL")
+    redis_url = os.getenv("SUPPORTFLOW_TEST_REDIS_URL")
+    if not database_url or not redis_url:
+        pytest.skip("Disposable PostgreSQL and Redis test URLs are not configured")
+    db = make_url(database_url)
+    broker = urlparse(redis_url)
+    if (
+        db.drivername != "postgresql+psycopg"
+        or db.database != "supportflow_test"
+        or db.host not in {"localhost", "127.0.0.1"}
+    ):
+        pytest.fail("Integration tests require a local PostgreSQL database named supportflow_test")
+    if (
+        broker.scheme != "redis"
+        or broker.hostname not in {"localhost", "127.0.0.1"}
+        or broker.path != "/15"
+    ):
+        pytest.fail("Integration tests require local Redis database 15")
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    monkeypatch.setenv("JWT_SECRET", "integration-test-only-secret-at-least-32-characters")
+    monkeypatch.setenv("AI_BASE_URL", "http://127.0.0.1:1/v1")
+    monkeypatch.setenv("AI_API_KEY", "test-only")
+    monkeypatch.setenv("EMBEDDING_MODEL", "integration-embedding")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "768")
+    monkeypatch.setenv("ANSWER_MODEL", "integration-answer")
+    monkeypatch.setenv("RATE_LIMIT_ENABLED", "true")
+    monkeypatch.setenv("RATE_LIMIT_LOGIN", "2")
+    monkeypatch.setenv("RATE_LIMIT_WINDOW_SECONDS", "30")
+    monkeypatch.setenv("RATE_LIMIT_KEY_PREFIX", "supportflow-test-" + uuid4().hex)
+    monkeypatch.delenv("EMBEDDING_REQUEST_DIMENSIONS", raising=False)
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    command.upgrade(Config("alembic.ini"), "head")
+    engine = create_engine(database_url)
+    yield engine, redis_url
+    engine.dispose()
+    get_engine().dispose()
+    get_engine.cache_clear()
+    get_settings.cache_clear()
+
+
+def test_readiness_and_shared_redis_limits(services):
+    payload = {"email": "nobody@example.com", "password": "wrong"}
+    with TestClient(app) as api:
+        assert api.get("/ready").status_code == 200
+        assert api.post("/api/v1/auth/login", json=payload).status_code == 401
+    with TestClient(app) as api:
+        assert api.post("/api/v1/auth/login", json=payload).status_code == 401
+        blocked = api.post("/api/v1/auth/login", json=payload)
+        assert blocked.status_code == 429
+        assert int(blocked.headers["retry-after"]) >= 1
+
+
+def test_worker_ingestion_and_tenant_isolation(services, monkeypatch):
+    from celery.contrib.testing.worker import start_worker
+
+    from app import worker
+
+    engine, redis_url = services
+    queue = "supportflow-test-" + uuid4().hex
+    monkeypatch.setattr(worker, "embed_texts", lambda texts: [[0.1] * 768 for _ in texts])
+    previous_broker = worker.celery_app.conf.broker_url
+    previous_queue = worker.celery_app.conf.task_default_queue
+    worker.celery_app.conf.broker_url = redis_url
+    worker.celery_app.conf.task_default_queue = queue
+    suffix = uuid4().hex
+
+    def register(api, email):
+        payload = {"organization": email, "email": email, "password": "test-password-123"}
+        assert api.post("/api/v1/auth/register", json=payload).status_code == 201
+        response = api.post("/api/v1/auth/login", json=payload)
+        assert response.status_code == 200
+        return {"Authorization": "Bearer " + response.json()["access_token"]}
+
+    try:
+        with start_worker(  # noqa: SIM117
+            worker.celery_app,
+            pool="solo",
+            concurrency=1,
+            queues=[queue],
+            perform_ping_check=False,
+            loglevel="WARNING",
+        ):
+            with TestClient(app) as api:
+                first_email = f"first-{suffix}@example.com"
+                first = register(api, first_email)
+                second = register(api, f"second-{suffix}@example.com")
+                response = api.post(
+                    "/api/v1/documents",
+                    headers=first,
+                    files={"file": ("guide.txt", b"Test support document", "text/plain")},
+                )
+                assert response.status_code == 202
+                document_id = response.json()["id"]
+                for _ in range(30):
+                    result = api.get(f"/api/v1/documents/{document_id}", headers=first).json()
+                    if result["status"] in {"ready", "failed"}:
+                        break
+                    time.sleep(1)
+                assert result["status"] == "ready"
+                assert (
+                    api.get(f"/api/v1/documents/{document_id}", headers=second).status_code == 404
+                )
+                with Session(engine) as db:
+                    chunk = db.scalar(
+                        select(DocumentChunk).where(DocumentChunk.document_id == document_id)
+                    )
+                    assert chunk is not None and len(chunk.embedding_768) == 768
+                    assert retrieve_chunks(db, chunk.organization_id, [0.1] * 768)
+                    second_user = db.scalar(
+                        select(User).where(User.email == f"second-{suffix}@example.com")
+                    )
+                    assert not retrieve_chunks(db, second_user.organization_id, [0.1] * 768)
+    finally:
+        worker.celery_app.conf.broker_url = previous_broker
+        worker.celery_app.conf.task_default_queue = previous_queue

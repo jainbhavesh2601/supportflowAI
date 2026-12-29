@@ -67,7 +67,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 request.app.state.rate_limit_client = client
             address = request.client.host if request.client else "unknown"
             address_hash = hashlib.sha256(address.encode("utf-8")).hexdigest()
-            key = f"supportflow:rate-limit:v1:{policy}:{address_hash}"
+            key = f"{settings.rate_limit_key_prefix}:{policy}:{address_hash}"
             hits, ttl_ms = await client.eval(
                 _INCREMENT, 1, key, settings.rate_limit_window_seconds * 1000
             )

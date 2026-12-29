@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     escalate_high_priority: bool = True
     escalate_negative_sentiment: bool = True
     rate_limit_enabled: bool = True
+    rate_limit_key_prefix: str = Field(
+        default="supportflow:rate-limit:v1",
+        min_length=1,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9:_-]+$",
+    )
     rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
     rate_limit_login: int = Field(default=10, ge=1, le=10000)
     rate_limit_registration: int = Field(default=5, ge=1, le=10000)

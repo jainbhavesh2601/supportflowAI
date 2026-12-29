@@ -16,3 +16,4 @@
 - Added review-only classify/retrieve/draft workflows, configurable escalation rules, administrator review for escalations, and tenant-scoped audit events.
 - Added a readiness endpoint that checks database access, Alembic migration heads, and Redis availability.
 - Added shared Redis-backed limits for authentication, invitations, uploads, and AI requests, with fail-closed behavior when Redis is unavailable.
+- Added isolated PostgreSQL/Redis integration tests to CI and configurable Redis rate-limit key prefixes.
