@@ -404,17 +404,15 @@ def test_worker_retries_transient_failure(client, monkeypatch):
     response = api.post("/api/v1/documents", files={"file": ("guide.txt", b"text")}, headers=auth)
     document_id = response.json()["id"]
     monkeypatch.setattr(worker, "get_engine", lambda: engine)
-    monkeypatch.setattr(worker, "embed_texts", lambda texts: [[0.1] * 1536 for _ in texts])
-    actual_ingest = worker.ingest_document
     attempts = []
 
-    def flaky_ingest(doc_id):
-        attempts.append(doc_id)
+    def flaky_embedding(texts):
+        attempts.append(1)
         if len(attempts) == 1:
             raise httpx.ConnectError("temporary")
-        actual_ingest(doc_id)
+        return [[0.1] * 1536 for _ in texts]
 
-    monkeypatch.setattr(worker, "ingest_document", flaky_ingest)
+    monkeypatch.setattr(worker, "embed_texts", flaky_embedding)
     worker.ingest_task.apply(args=[document_id]).get(propagate=True)
     assert len(attempts) == 2
     assert api.get(f"/api/v1/documents/{document_id}", headers=auth).json()["status"] == "ready"

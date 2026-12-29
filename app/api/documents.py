@@ -2,7 +2,7 @@ from pathlib import PurePath
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from kombu.exceptions import OperationalError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api.tickets import ticket_editor
@@ -34,10 +34,16 @@ async def upload_document(
 
         ingest_task.delay(document.id)
     except (OperationalError, OSError):
-        document.status = "failed"
-        document.error = "Unable to queue ingestion"
+        db.execute(
+            update(Document)
+            .where(Document.id == document.id, Document.status == "queued")
+            .values(status="failed", error="Unable to queue ingestion")
+        )
         db.commit()
-        raise HTTPException(status_code=503, detail="Unable to queue ingestion") from None
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Unable to confirm ingestion queueing", "job_id": document.id},
+        ) from None
     return document
 
 

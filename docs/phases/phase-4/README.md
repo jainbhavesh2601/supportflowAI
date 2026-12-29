@@ -20,6 +20,16 @@
 - Limitations: limits are per client address for selected routes, so shared networks share a quota and other endpoints remain unthrottled. Readiness does not prove worker or AI-provider health.
 - Next: background-job recovery and deployment hardening.
 
+## Administrator job recovery
+
+- Added attempt ownership fencing and administrator-triggered recovery for failed or stale documents, ticket analyses, and controlled workflows. Added recovery history and job timestamps; initial queue failures now include an identifier for status checks.
+- Files changed: worker and workflow task code, job lease and recovery API modules, models and schemas, migration, rate-limit policy, unit and integration tests, README, and configuration documentation.
+- Commands: `ruff check . --fix`, `ruff format app tests migrations`, `python -m pytest -q`, `python -m pytest tests/integration -q` with isolated services, and a synthetic PostgreSQL/Redis/Celery/Ollama background-job test.
+- Results: 50 unit tests passed with four integration tests skipped by default. Four real PostgreSQL/Redis integration tests passed, including simultaneous recovery requests, a delayed stale worker, and uncertain publish handling. A separate synthetic local-Ollama test passed ingestion, ticket analysis, workflow processing, and administrator recovery. One third-party TestClient deprecation warning remains.
+- Concepts: a worker must own the current attempt before committing results or recording failures; an administrator can retry a failed job immediately or an active/queued job after a conservative stale threshold.
+- Limitations: recovery requires an administrator and does not run automatically. A retry may repeat provider calls. Legacy in-flight jobs without attempt metadata cannot be recovered automatically. Old workers must finish or stop before the migration. A real forced worker crash was not tested; the stale-worker condition was simulated.
+- Next: deployment hardening and remaining production safeguards.
+
 ## Real-service CI coverage
 
 - Added an isolated CI job for PostgreSQL with pgvector and Redis; added opt-in integration tests for migrations, readiness, shared limits, queued ingestion, vector retrieval, and tenant isolation. AI embeddings are substituted in tests only.

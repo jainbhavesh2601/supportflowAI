@@ -1,5 +1,7 @@
 """Background document ingestion; never execute provider calls in API requests."""
 
+import logging
+
 import httpx
 from celery import Celery
 from sqlalchemy import delete
@@ -9,11 +11,13 @@ from app.ai import analyze_ticket, embed_texts
 from app.config import get_settings
 from app.db import get_engine
 from app.extraction import chunk_pages, extract_pages
-from app.models import Document, DocumentChunk, SupportWorkflow, TicketAnalysis
+from app.job_leases import claim, fail, finish
+from app.models import Document, DocumentChunk, SupportWorkflow, TicketAnalysis, new_id
 from app.workflow_tasks import add_event, process_workflow
 
 celery_app = Celery("supportflow", broker=get_settings().redis_url)
 celery_app.conf.update(task_serializer="json", accept_content=["json"], task_ignore_result=True)
+logger = logging.getLogger(__name__)
 
 
 def is_transient_error(exc: Exception) -> bool:
@@ -23,19 +27,22 @@ def is_transient_error(exc: Exception) -> bool:
     )
 
 
-def ingest_document(document_id: str) -> None:
+def ingest_document(document_id: str, attempt_id: str | None = None) -> None:
+    attempt_id = attempt_id or new_id()
     with Session(get_engine()) as db:
-        document = db.get(Document, document_id)
-        if document is None or document.status == "ready":
+        if not claim(db, Document, document_id, attempt_id):
             return
-        document.status = "processing"
-        document.error = None
         db.commit()
+        document = db.get(Document, document_id)
         chunks = list(chunk_pages(extract_pages(document.content, document.filename)))
         vectors = []
         settings = get_settings()
         for start in range(0, len(chunks), 32):
             vectors.extend(embed_texts([c["content"] for c in chunks[start : start + 32]]))
+        if not finish(db, Document, document_id, attempt_id, status="ready", error=None):
+            db.rollback()
+            logger.warning("Ignored result from superseded document attempt")
+            return
         db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document.id))
         db.add_all(
             DocumentChunk(
@@ -48,58 +55,67 @@ def ingest_document(document_id: str) -> None:
             )
             for chunk, vector in zip(chunks, vectors, strict=True)
         )
-        document.status = "ready"
         db.commit()
 
 
 @celery_app.task(bind=True, max_retries=3, name="supportflow.ingest_document")
 def ingest_task(self, document_id: str):
+    attempt_id = new_id()
     try:
-        ingest_document(document_id)
+        ingest_document(document_id, attempt_id)
     except Exception as exc:
         retrying = is_transient_error(exc) and self.request.retries < self.max_retries
         with Session(get_engine()) as db:
-            document = db.get(Document, document_id)
-            if document and document.status != "ready":
-                document.status = "queued" if retrying else "failed"
-                document.error = (
-                    "Ingestion temporarily unavailable" if retrying else "Ingestion failed"
-                )
-                db.commit()
+            owned = fail(db, Document, document_id, attempt_id, retrying, "Ingestion")
+            db.commit()
+        if not owned:
+            logger.warning(
+                "Could not record document attempt failure; ownership changed or was not acquired"
+            )
+            raise
         if retrying:
             raise self.retry(exc=exc, countdown=2**self.request.retries * 10) from exc
         raise
 
 
-def analyze_ticket_record(analysis_id: str) -> None:
+def analyze_ticket_record(analysis_id: str, attempt_id: str | None = None) -> None:
+    attempt_id = attempt_id or new_id()
     with Session(get_engine()) as db:
-        analysis = db.get(TicketAnalysis, analysis_id)
-        if analysis is None or analysis.status == "complete":
+        if not claim(db, TicketAnalysis, analysis_id, attempt_id):
             return
-        analysis.status = "processing"
-        analysis.error = None
         db.commit()
+        analysis = db.get(TicketAnalysis, analysis_id)
         result = analyze_ticket(analysis.ticket_title, analysis.ticket_description, analysis.model)
-        for key, value in result.model_dump().items():
-            setattr(analysis, key, value)
-        analysis.status = "complete"
+        if not finish(
+            db,
+            TicketAnalysis,
+            analysis_id,
+            attempt_id,
+            status="complete",
+            error=None,
+            **result.model_dump(),
+        ):
+            db.rollback()
+            logger.warning("Ignored result from superseded analysis attempt")
+            return
         db.commit()
 
 
 @celery_app.task(bind=True, max_retries=3, name="supportflow.analyze_ticket")
 def analyze_task(self, analysis_id: str):
+    attempt_id = new_id()
     try:
-        analyze_ticket_record(analysis_id)
+        analyze_ticket_record(analysis_id, attempt_id)
     except Exception as exc:
         retrying = is_transient_error(exc) and self.request.retries < self.max_retries
         with Session(get_engine()) as db:
-            analysis = db.get(TicketAnalysis, analysis_id)
-            if analysis and analysis.status != "complete":
-                analysis.status = "queued" if retrying else "failed"
-                analysis.error = (
-                    "Analysis temporarily unavailable" if retrying else "Analysis failed"
-                )
-                db.commit()
+            owned = fail(db, TicketAnalysis, analysis_id, attempt_id, retrying, "Analysis")
+            db.commit()
+        if not owned:
+            logger.warning(
+                "Could not record analysis attempt failure; ownership changed or was not acquired"
+            )
+            raise
         if retrying:
             raise self.retry(exc=exc, countdown=2**self.request.retries * 10) from exc
         raise
@@ -107,19 +123,22 @@ def analyze_task(self, analysis_id: str):
 
 @celery_app.task(bind=True, max_retries=3, name="supportflow.run_workflow")
 def workflow_task(self, workflow_id: str):
+    attempt_id = new_id()
     try:
-        process_workflow(workflow_id)
+        process_workflow(workflow_id, attempt_id)
     except Exception as exc:
         retrying = is_transient_error(exc) and self.request.retries < self.max_retries
         with Session(get_engine()) as db:
-            workflow = db.get(SupportWorkflow, workflow_id)
-            if workflow and workflow.status == "processing":
-                workflow.status = "queued" if retrying else "failed"
-                workflow.error = (
-                    "Workflow temporarily unavailable" if retrying else "Workflow failed"
-                )
+            owned = fail(db, SupportWorkflow, workflow_id, attempt_id, retrying, "Workflow")
+            if owned:
+                workflow = db.get(SupportWorkflow, workflow_id)
                 add_event(db, workflow, "retrying" if retrying else "failed")
-                db.commit()
+            db.commit()
+        if not owned:
+            logger.warning(
+                "Could not record workflow attempt failure; ownership changed or was not acquired"
+            )
+            raise
         if retrying:
             raise self.retry(exc=exc, countdown=2**self.request.retries * 10) from exc
         raise

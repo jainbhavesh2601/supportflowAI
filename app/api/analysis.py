@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from kombu.exceptions import OperationalError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api.tickets import ticket_editor
@@ -48,10 +48,16 @@ def create_analysis(
 
         analyze_task.delay(analysis.id)
     except (OperationalError, OSError):
-        analysis.status = "failed"
-        analysis.error = "Unable to queue analysis"
+        db.execute(
+            update(TicketAnalysis)
+            .where(TicketAnalysis.id == analysis.id, TicketAnalysis.status == "queued")
+            .values(status="failed", error="Unable to queue analysis")
+        )
         db.commit()
-        raise HTTPException(status_code=503, detail="Unable to queue analysis") from None
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Unable to confirm analysis queueing", "job_id": analysis.id},
+        ) from None
     return analysis
 
 

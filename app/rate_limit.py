@@ -39,6 +39,14 @@ def policy_for(method: str, path: str) -> str | None:
         return "upload"
     parts = path.split("/")
     if (
+        len(parts) == 7
+        and parts[:4] == ["", "api", "v1", "jobs"]
+        and parts[4] in {"documents", "analyses", "workflows"}
+        and parts[5]
+        and parts[6] == "retry"
+    ):
+        return "ai"
+    if (
         len(parts) == 6
         and parts[:4] == ["", "api", "v1", "tickets"]
         and parts[4]

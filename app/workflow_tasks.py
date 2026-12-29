@@ -1,13 +1,17 @@
 """Run the review-only classify, retrieve, and draft workflow."""
 
-from sqlalchemy import update
+import logging
+
 from sqlalchemy.orm import Session
 
 from app.ai import analyze_ticket, embed_texts, generate_answer
 from app.config import get_settings
 from app.db import get_engine
-from app.models import SupportWorkflow, WorkflowEvent
+from app.job_leases import claim, finish
+from app.models import SupportWorkflow, WorkflowEvent, new_id
 from app.retrieval import retrieve_chunks
+
+logger = logging.getLogger(__name__)
 
 
 def add_event(db: Session, workflow: SupportWorkflow, action: str, actor_id: str | None = None):
@@ -21,15 +25,10 @@ def add_event(db: Session, workflow: SupportWorkflow, action: str, actor_id: str
     )
 
 
-def process_workflow(workflow_id: str) -> None:
+def process_workflow(workflow_id: str, attempt_id: str | None = None) -> None:
+    attempt_id = attempt_id or new_id()
     with Session(get_engine()) as db:
-        claimed = db.scalar(
-            update(SupportWorkflow)
-            .where(SupportWorkflow.id == workflow_id, SupportWorkflow.status == "queued")
-            .values(status="processing", error=None)
-            .returning(SupportWorkflow.id)
-        )
-        if claimed is None:
+        if not claim(db, SupportWorkflow, workflow_id, attempt_id):
             return
         workflow = db.get(SupportWorkflow, workflow_id)
         add_event(db, workflow, "processing")
@@ -73,11 +72,21 @@ def process_workflow(workflow_id: str) -> None:
             ]
         else:
             reasons.append("no_sources")
-        workflow.analysis = analysis.model_dump()
-        workflow.escalation_reasons = reasons
-        workflow.escalated = bool(reasons)
-        workflow.generated_answer = answer
-        workflow.citations = citations
-        workflow.status = "awaiting_review"
+        if not finish(
+            db,
+            SupportWorkflow,
+            workflow_id,
+            attempt_id,
+            status="awaiting_review",
+            analysis=analysis.model_dump(),
+            escalation_reasons=reasons,
+            escalated=bool(reasons),
+            generated_answer=answer,
+            citations=citations,
+            error=None,
+        ):
+            db.rollback()
+            logger.warning("Ignored result from superseded workflow attempt")
+            return
         add_event(db, workflow, "escalated" if reasons else "awaiting_review")
         db.commit()

@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from app import health as checks
-from app.api import analysis, answers, auth, documents, members, tickets, workflows
+from app.api import analysis, answers, auth, documents, jobs, members, tickets, workflows
 from app.rate_limit import RateLimitMiddleware
 
 
@@ -29,6 +29,7 @@ app.include_router(analysis.router, prefix="/api/v1")
 app.include_router(members.router, prefix="/api/v1")
 app.include_router(workflows.router, prefix="/api/v1")
 app.include_router(workflows.queue_router, prefix="/api/v1")
+app.include_router(jobs.router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["operations"])

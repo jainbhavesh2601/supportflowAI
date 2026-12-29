@@ -86,11 +86,18 @@ def start_workflow(
 
         workflow_task.delay(workflow.id)
     except (OperationalError, OSError):
-        workflow.status = "failed"
-        workflow.error = "Unable to queue workflow"
-        add_event(db, workflow, "queue_failed", user.id)
+        failed = db.scalar(
+            update(SupportWorkflow)
+            .where(SupportWorkflow.id == workflow.id, SupportWorkflow.status == "queued")
+            .values(status="failed", error="Unable to queue workflow")
+            .returning(SupportWorkflow.id)
+        )
+        add_event(db, workflow, "queue_failed" if failed else "publish_uncertain", user.id)
         db.commit()
-        raise HTTPException(status_code=503, detail="Unable to queue workflow") from None
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Unable to confirm workflow queueing", "job_id": workflow.id},
+        ) from None
     return workflow
 
 

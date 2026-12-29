@@ -35,6 +35,7 @@ def test_sensitive_routes_are_classified():
     assert policy_for("POST", "/api/v1/documents") == "upload"
     for action in ("draft-answer", "analyses", "workflows"):
         assert policy_for("POST", f"/api/v1/tickets/ticket-1/{action}") == "ai"
+    assert policy_for("POST", "/api/v1/jobs/workflows/job-1/retry") == "ai"
     assert policy_for("GET", "/ready") is None
     assert policy_for("POST", "/api/v1/tickets/ticket-1/workflows/wf/review") is None
 

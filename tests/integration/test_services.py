@@ -1,7 +1,10 @@
 """Opt-in integration checks. Use only disposable local test services."""
 
 import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -16,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_engine
 from app.main import app
-from app.models import DocumentChunk, User
+from app.models import Document, DocumentChunk, User
 from app.retrieval import retrieve_chunks
 
 
@@ -65,6 +68,7 @@ def services(monkeypatch):
 
 
 def test_readiness_and_shared_redis_limits(services):
+    command.check(Config("alembic.ini"))
     payload = {"email": "nobody@example.com", "password": "wrong"}
     with TestClient(app) as api:
         assert api.get("/ready").status_code == 200
@@ -139,3 +143,126 @@ def test_worker_ingestion_and_tenant_isolation(services, monkeypatch):
     finally:
         worker.celery_app.conf.broker_url = previous_broker
         worker.celery_app.conf.task_default_queue = previous_queue
+
+
+def test_stale_attempt_cannot_overwrite_recovered_document(services, monkeypatch):
+    from app import worker
+
+    engine, _ = services
+    started = threading.Event()
+    release = threading.Event()
+    calls = []
+    errors = []
+
+    def embeddings(texts):
+        calls.append(1)
+        if len(calls) == 1:
+            started.set()
+            if not release.wait(30):
+                raise TimeoutError("test worker was not released")
+            return [[0.9] * 768 for _ in texts]
+        return [[0.1] * 768 for _ in texts]
+
+    monkeypatch.setattr(worker, "embed_texts", embeddings)
+    monkeypatch.setattr(worker.ingest_task, "delay", lambda _: None)
+    suffix = uuid4().hex
+    with TestClient(app) as api:
+        payload = {
+            "organization": "Test",
+            "email": f"recovery-{suffix}@example.com",
+            "password": "test-password-123",
+        }
+        assert api.post("/api/v1/auth/register", json=payload).status_code == 201
+        login = api.post("/api/v1/auth/login", json=payload)
+        auth = {"Authorization": "Bearer " + login.json()["access_token"]}
+        created = api.post(
+            "/api/v1/documents",
+            headers=auth,
+            files={"file": ("guide.txt", b"test document", "text/plain")},
+        )
+        document_id = created.json()["id"]
+
+        def old_worker():
+            try:
+                worker.ingest_document(document_id, "old-attempt")
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+
+        thread = threading.Thread(target=old_worker, daemon=True)
+        thread.start()
+        try:
+            assert started.wait(10)
+            with Session(engine) as db:
+                document = db.get(Document, document_id)
+                document.processing_started_at = datetime.now(UTC) - timedelta(hours=2)
+                db.commit()
+
+            def recover(_):
+                return api.post(
+                    f"/api/v1/jobs/documents/{document_id}/retry", headers=auth
+                ).status_code
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                assert sorted(pool.map(recover, range(2))) == [202, 409]
+            assert (
+                len(
+                    api.get(f"/api/v1/jobs/documents/{document_id}/recoveries", headers=auth).json()
+                )
+                == 1
+            )
+            worker.ingest_document(document_id, "new-attempt")
+        finally:
+            release.set()
+            thread.join(timeout=10)
+        assert not thread.is_alive() and not errors
+        with Session(engine) as db:
+            document = db.get(Document, document_id)
+            chunk = db.scalar(select(DocumentChunk).where(DocumentChunk.document_id == document_id))
+            assert document.status == "ready"
+            assert chunk is not None and abs(float(chunk.embedding_768[0]) - 0.1) < 0.0001
+
+
+def test_uncertain_publish_does_not_overwrite_claimed_job(services, monkeypatch):
+    from app import worker
+    from app.job_leases import claim
+
+    engine, _ = services
+    suffix = uuid4().hex
+    with TestClient(app) as api:
+        payload = {
+            "organization": "Test",
+            "email": f"publish-{suffix}@example.com",
+            "password": "test-password-123",
+        }
+        assert api.post("/api/v1/auth/register", json=payload).status_code == 201
+        login = api.post("/api/v1/auth/login", json=payload)
+        auth = {"Authorization": "Bearer " + login.json()["access_token"]}
+        with Session(engine) as db:
+            user = db.scalar(select(User).where(User.email == payload["email"]))
+            document = Document(
+                organization_id=user.organization_id,
+                filename="test.txt",
+                content=b"test",
+                status="failed",
+            )
+            db.add(document)
+            db.commit()
+            db.refresh(document)
+            document_id = document.id
+
+        def claimed_then_unavailable(job_id):
+            with Session(engine) as db:
+                assert claim(db, Document, job_id, "claimed-attempt")
+                db.commit()
+            raise OSError("ambiguous publish")
+
+        monkeypatch.setattr(worker.ingest_task, "delay", claimed_then_unavailable)
+        response = api.post(f"/api/v1/jobs/documents/{document_id}/retry", headers=auth)
+        assert response.status_code == 503
+        history = api.get(f"/api/v1/jobs/documents/{document_id}/recoveries", headers=auth).json()
+        assert history[0]["status"] == "publish_uncertain"
+        with Session(engine) as db:
+            document = db.get(Document, document_id)
+            assert (
+                document.status == "processing" and document.active_attempt_id == "claimed-attempt"
+            )
