@@ -133,6 +133,8 @@ class TicketAnalysisOut(BaseModel):
     sentiment: str | None
     summary: str | None
     error: str | None
+    queued_at: datetime | None
+    processing_started_at: datetime | None
     created_at: datetime
 
 
@@ -142,6 +144,8 @@ class DocumentOut(BaseModel):
     filename: str
     status: str
     error: str | None
+    queued_at: datetime | None
+    processing_started_at: datetime | None
     created_at: datetime
 
 
@@ -194,6 +198,8 @@ class WorkflowOut(BaseModel):
     reviewed_by_id: str | None
     reviewed_at: datetime | None
     error: str | None
+    queued_at: datetime | None
+    processing_started_at: datetime | None
     created_at: datetime
 
 
@@ -202,4 +208,15 @@ class WorkflowEventOut(BaseModel):
     id: str
     actor_id: str | None
     action: str
+    created_at: datetime
+
+
+class JobRecoveryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    requested_by_id: str
+    kind: str
+    job_id: str
+    previous_status: str
+    status: str
     created_at: datetime

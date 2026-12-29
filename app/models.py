@@ -70,6 +70,9 @@ class TicketAnalysis(Base):
     sentiment: Mapped[str | None] = mapped_column(String(20))
     summary: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(String(255))
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=now)
+    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    active_attempt_id: Mapped[str | None] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -81,6 +84,9 @@ class Document(Base):
     content: Mapped[bytes] = mapped_column(LargeBinary)
     status: Mapped[str] = mapped_column(String(20), default="queued")
     error: Mapped[str | None] = mapped_column(String(255))
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=now)
+    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    active_attempt_id: Mapped[str | None] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -127,6 +133,9 @@ class SupportWorkflow(Base):
     reviewed_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(String(255))
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=now)
+    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    active_attempt_id: Mapped[str | None] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -137,4 +146,16 @@ class WorkflowEvent(Base):
     workflow_id: Mapped[str] = mapped_column(ForeignKey("support_workflows.id"), index=True)
     actor_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     action: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class JobRecovery(Base):
+    __tablename__ = "job_recoveries"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    requested_by_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    job_id: Mapped[str] = mapped_column(String(36), index=True)
+    previous_status: Mapped[str] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(24), default="requested")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     rate_limit_registration: int = Field(default=5, ge=1, le=10000)
     rate_limit_ai: int = Field(default=20, ge=1, le=10000)
     rate_limit_upload: int = Field(default=10, ge=1, le=10000)
+    job_recovery_stale_seconds: int = Field(default=3600, ge=60, le=86400)
 
     @model_validator(mode="after")
     def validate_embedding_dimensions(self):
