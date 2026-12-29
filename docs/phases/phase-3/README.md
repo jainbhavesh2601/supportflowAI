@@ -1,0 +1,10 @@
+# Phase 3: Controlled workflows
+
+- Added a background classify/retrieve/draft workflow with ticket and evidence snapshots. Every result requires review; configured high/urgent priority or negative sentiment and missing sources escalate to an administrator. Approval is an internal decision and does not send a message.
+- Added tenant-scoped workflow history and audit events, an administrator escalation queue, validated approval/rejection, manual editing, single-decision concurrency protection, model-configuration checks, retries, and failure states.
+- Files changed: workflow API and worker modules, application models and schemas, configuration, Alembic migration, tests, README, changelog, and plan.
+- Commands: `ruff check .`, `ruff format --check .`, `python -m pytest -q`, `python -m pip_audit`, `alembic upgrade head`, `alembic check`, and a synthetic integration test using isolated PostgreSQL and Redis containers with local Ollama.
+- Results: 36 tests passed; lint and formatting passed. The dependency audit found no known vulnerabilities in audited packages and skipped the unpublished project itself. Isolated PostgreSQL/Redis/Celery/Ollama tests passed clean migrations, real cited draft generation, tenant isolation, missing-source escalation, the administrator queue, administrator-only review, and concurrent review (one approval succeeds). One third-party TestClient deprecation warning remains.
+- Concepts: risk policy is snapshotted with the workflow; AI results require schema validation and human judgment. Citations support the generated draft but do not automatically validate edited text.
+- Limitations: no outbound customer delivery, broader application-wide audit log, durable recovery of jobs stuck in `processing`, or automatic analysis on ticket creation. Risk rules are basic and model classification may be inaccurate. User's persistent database was not migrated by the isolated tests.
+- Next: operational hardening, including rate limiting, readiness, crash recovery, and deployment work.

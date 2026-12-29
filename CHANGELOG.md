@@ -13,3 +13,4 @@
 - Added queued, schema-validated ticket analysis for category, priority, sentiment, and summary with tenant-scoped execution history and failure states.
 - Added single-use expiring organization invitations, member listing and role changes, and viewer restrictions on document uploads and AI requests.
 - Fixed migration connections for percent-encoded database passwords. Added a Compose worker and a separate Docker-to-host AI URL setting; verified an isolated Compose flow with local Ollama.
+- Added review-only classify/retrieve/draft workflows, configurable escalation rules, administrator review for escalations, and tenant-scoped audit events.

@@ -156,3 +156,50 @@ class Citation(BaseModel):
 class AnswerOut(BaseModel):
     answer: str
     citations: list[Citation]
+
+
+class WorkflowReview(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    decision: Literal["approve", "reject"]
+    edited_answer: str | None = Field(default=None, min_length=1, max_length=12000)
+    reason: str | None = Field(default=None, min_length=1, max_length=2000)
+
+    @model_validator(mode="after")
+    def require_rejection_reason(self):
+        if self.decision == "reject" and not self.reason:
+            raise ValueError("a reason is required when rejecting")
+        return self
+
+
+class WorkflowOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    ticket_id: str
+    requested_by_id: str
+    ticket_title: str
+    ticket_description: str
+    answer_model: str
+    embedding_model: str
+    embedding_dimensions: int
+    escalate_high_priority: bool
+    escalate_negative_sentiment: bool
+    escalated: bool
+    status: str
+    analysis: dict | None
+    escalation_reasons: list[str] | None
+    generated_answer: str | None
+    citations: list[dict] | None
+    reviewed_answer: str | None
+    review_reason: str | None
+    reviewed_by_id: str | None
+    reviewed_at: datetime | None
+    error: str | None
+    created_at: datetime
+
+
+class WorkflowEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    actor_id: str | None
+    action: str
+    created_at: datetime

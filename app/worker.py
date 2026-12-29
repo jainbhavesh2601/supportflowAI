@@ -9,7 +9,8 @@ from app.ai import analyze_ticket, embed_texts
 from app.config import get_settings
 from app.db import get_engine
 from app.extraction import chunk_pages, extract_pages
-from app.models import Document, DocumentChunk, TicketAnalysis
+from app.models import Document, DocumentChunk, SupportWorkflow, TicketAnalysis
+from app.workflow_tasks import add_event, process_workflow
 
 celery_app = Celery("supportflow", broker=get_settings().redis_url)
 celery_app.conf.update(task_serializer="json", accept_content=["json"], task_ignore_result=True)
@@ -98,6 +99,26 @@ def analyze_task(self, analysis_id: str):
                 analysis.error = (
                     "Analysis temporarily unavailable" if retrying else "Analysis failed"
                 )
+                db.commit()
+        if retrying:
+            raise self.retry(exc=exc, countdown=2**self.request.retries * 10) from exc
+        raise
+
+
+@celery_app.task(bind=True, max_retries=3, name="supportflow.run_workflow")
+def workflow_task(self, workflow_id: str):
+    try:
+        process_workflow(workflow_id)
+    except Exception as exc:
+        retrying = is_transient_error(exc) and self.request.retries < self.max_retries
+        with Session(get_engine()) as db:
+            workflow = db.get(SupportWorkflow, workflow_id)
+            if workflow and workflow.status == "processing":
+                workflow.status = "queued" if retrying else "failed"
+                workflow.error = (
+                    "Workflow temporarily unavailable" if retrying else "Workflow failed"
+                )
+                add_event(db, workflow, "retrying" if retrying else "failed")
                 db.commit()
         if retrying:
             raise self.retry(exc=exc, countdown=2**self.request.retries * 10) from exc

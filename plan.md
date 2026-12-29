@@ -11,4 +11,4 @@ Work in a phase or feature branch, document each phase under `docs/phases/`, and
 
 Acceptance requires clean migrations, verified tenant isolation, tests, container startup, and either deployment or complete deployment instructions. Hosted AI calls require explicit approval and credentials before use.
 
-Current status: the first vertical slice passed a synthetic end-to-end Compose test with an isolated PostgreSQL database, Redis, worker, and local Ollama. Phase 2 has ticket management, on-request analysis, invitations, and agent/viewer role management; automatic analysis and controlled workflows remain. The user's persistent database has not been migrated by this test.
+Current status: the vertical slice and controlled review workflow passed synthetic end-to-end tests with isolated PostgreSQL, Redis, worker, and local Ollama. Ticket management, on-request analysis, invitations, agent/viewer role management, escalation, human review, and workflow audit events are implemented. Automatic analysis on ticket creation, customer delivery, broader audit coverage, and operational hardening remain. The user's persistent database has not been migrated by these tests.
