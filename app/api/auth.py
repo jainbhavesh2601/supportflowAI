@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Organization, User
 from app.schemas import Login, Register, Token, UserOut
-from app.security import create_token, password_hash
+from app.security import create_token, dummy_password_hash, password_hash
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -32,6 +32,9 @@ def register(data: Register, db: Session = Depends(get_db)):
 @router.post("/login", response_model=Token)
 def login(data: Login, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == data.email.lower()))
-    if user is None or not password_hash.verify(data.password, user.password_hash):
+    verified = password_hash.verify(
+        data.password, user.password_hash if user else dummy_password_hash
+    )
+    if user is None or not verified:
         raise HTTPException(status_code=401, detail="Invalid email or password")
     return Token(access_token=create_token(user.id))

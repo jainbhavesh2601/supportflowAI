@@ -1,3 +1,4 @@
+import secrets
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -12,6 +13,7 @@ from app.db import get_db
 from app.models import User
 
 password_hash = PasswordHash.recommended()
+dummy_password_hash = password_hash.hash(secrets.token_urlsafe(32))
 bearer = HTTPBearer(auto_error=False)
 
 

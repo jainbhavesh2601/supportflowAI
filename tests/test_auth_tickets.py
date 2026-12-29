@@ -123,6 +123,26 @@ def test_validation_duplicate_registration_and_login(client):
     assert api.post("/api/v1/auth/register", json={**duplicate, "email": "bad"}).status_code == 422
 
 
+def test_unknown_account_still_performs_password_verification(client, monkeypatch):
+    from app.api import auth
+
+    api, _ = client
+    register_and_login(api, "known@example.com")
+    checked = []
+
+    def verify(_password, stored_hash):
+        checked.append(stored_hash)
+        return False
+
+    monkeypatch.setattr(auth.password_hash, "verify", verify)
+    for email in ("known@example.com", "unknown@example.com"):
+        response = api.post("/api/v1/auth/login", json={"email": email, "password": "wrong"})
+        assert response.status_code == 401
+        assert response.json() == {"detail": "Invalid email or password"}
+    assert len(checked) == 2
+    assert checked[1] == auth.dummy_password_hash
+
+
 def test_invitation_and_role_management(client):
     from app.models import Invitation
 

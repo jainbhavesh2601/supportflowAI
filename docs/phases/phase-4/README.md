@@ -30,6 +30,16 @@
 - Limitations: recovery requires an administrator and does not run automatically. A retry may repeat provider calls. Legacy in-flight jobs without attempt metadata cannot be recovered automatically. Old workers must finish or stop before the migration. A real forced worker crash was not tested; the stale-worker condition was simulated.
 - Next: deployment hardening and remaining production safeguards.
 
+## Authentication hardening
+
+- Unknown-account logins now perform an Argon2 verification before returning the same generic error; invitation password hashing occurs before consuming the token, reducing the time the invitation row is locked.
+- Files changed: authentication and invitation handlers, password-verification setup, tests, and changelog.
+- Commands: `ruff check app tests migrations --fix`, `ruff format app tests migrations`, and `python -m pytest tests/test_auth_tickets.py tests/test_rate_limit.py -q`.
+- Results: 18 targeted tests passed; one third-party TestClient deprecation warning remains.
+- Concepts: equivalent verification paths reduce account-existence timing differences; expensive hashing should not extend a database row lock unnecessarily.
+- Limitations: timing differences are reduced, not mathematically eliminated. Token revocation, broad security auditing, and further deployment hardening remain outstanding.
+- Next: deployment guidance and Compose readiness checks.
+
 ## Real-service CI coverage
 
 - Added an isolated CI job for PostgreSQL with pgvector and Redis; added opt-in integration tests for migrations, readiness, shared limits, queued ingestion, vector retrieval, and tenant isolation. AI embeddings are substituted in tests only.

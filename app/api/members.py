@@ -59,6 +59,7 @@ def create_invitation(
 
 @router.post("/invitations/accept", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def accept_invitation(data: InvitationAccept, db: Session = Depends(get_db)):
+    password_digest = password_hash.hash(data.password)
     now = datetime.now(UTC)
     invitation = db.execute(
         update(Invitation)
@@ -78,7 +79,7 @@ def accept_invitation(data: InvitationAccept, db: Session = Depends(get_db)):
         organization_id=invitation.organization_id,
         email=invitation.email,
         role=invitation.role,
-        password_hash=password_hash.hash(data.password),
+        password_hash=password_digest,
     )
     db.add(user)
     try:

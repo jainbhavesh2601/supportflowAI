@@ -18,3 +18,4 @@
 - Added shared Redis-backed limits for authentication, invitations, uploads, and AI requests, with fail-closed behavior when Redis is unavailable.
 - Added isolated PostgreSQL/Redis integration tests to CI and configurable Redis rate-limit key prefixes.
 - Added administrator-triggered recovery for failed or stale jobs, attempt fencing, and recovery audit records. Queue errors now return job or recovery identifiers for follow-up.
+- Reduced login timing differences for unknown accounts and shortened invitation-consumption transactions.
