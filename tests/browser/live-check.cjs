@@ -44,6 +44,7 @@ async function main() {
     if (!ready) await new Promise((resolve) => setTimeout(resolve, 250));
   }
   if (!ready) throw Error("Demo page did not become ready");
+  const libraryOnly = process.env.SUPPORTFLOW_LIBRARY_ONLY === "1";
   const expression = `(async () => {
     const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const text = selector => document.querySelector(selector).textContent;
@@ -78,24 +79,35 @@ async function main() {
       document.querySelector('#refresh-document').click(); await delay(3000);
       if (document.querySelector('#message').classList.contains('error')) throw Error(text('#message'));
     }
-    document.querySelector('#start-workflow').click(); await wait(() => text('#message').includes('Draft queued.'));
-    const workflowDeadline = Date.now() + 300000;
-    while (!text('#workflows').includes('awaiting review')) {
-      if (Date.now() > workflowDeadline || text('#workflows').includes('Draft · failed')) throw Error('Workflow did not succeed: ' + text('#workflows'));
-      document.querySelector('#refresh-workflows').click(); await delay(3000);
-      if (document.querySelector('#message').classList.contains('error')) throw Error(text('#message'));
+    await wait(() => text('#document-list').includes('reset-guide.txt') && text('#document-list').includes('ready'));
+    const filter = document.querySelector('#document-filter');
+    filter.value = 'failed'; filter.dispatchEvent(new Event('change', {bubbles:true}));
+    await wait(() => text('#document-list').includes('No documents'));
+    filter.value = 'ready'; filter.dispatchEvent(new Event('change', {bubbles:true}));
+    await wait(() => text('#document-list').includes('reset-guide.txt'));
+    if (!${libraryOnly}) {
+      document.querySelector('#start-workflow').click(); await wait(() => text('#message').includes('Draft queued.'));
+      const workflowDeadline = Date.now() + 300000;
+      while (!text('#workflows').includes('awaiting review')) {
+        if (Date.now() > workflowDeadline || text('#workflows').includes('Draft · failed')) throw Error('Workflow did not succeed: ' + text('#workflows'));
+        document.querySelector('#refresh-workflows').click(); await delay(3000);
+        if (document.querySelector('#message').classList.contains('error')) throw Error(text('#message'));
+      }
+      const workflows = document.querySelector('#workflows');
+      if (!workflows.textContent.includes('reset-guide.txt, page 1')) throw Error('Citation missing');
+      if (!workflows.textContent.includes('Forgot password')) throw Error('Source excerpt missing');
+      const approve = [...workflows.querySelectorAll('button')].find(button => button.textContent === 'Approve draft');
+      if (!approve) throw Error('Approval control missing');
+      approve.click(); await wait(() => text('#message').includes('Draft approved.'));
+      if (!workflows.textContent.includes('approved')) throw Error('Approval status missing');
     }
-    const workflows = document.querySelector('#workflows');
-    if (!workflows.textContent.includes('reset-guide.txt, page 1')) throw Error('Citation missing');
-    if (!workflows.textContent.includes('Forgot password')) throw Error('Source excerpt missing');
-    const approve = [...workflows.querySelectorAll('button')].find(button => button.textContent === 'Approve draft');
-    if (!approve) throw Error('Approval control missing');
-    approve.click(); await wait(() => text('#message').includes('Draft approved.'));
-    if (!workflows.textContent.includes('approved')) throw Error('Approval status missing');
     document.querySelector('#logout').click();
     await wait(() => text('#message') === 'Signed out from all sessions.');
     if (!document.querySelector('#workspace').hidden) throw Error('Sign out failed');
-    return 'PASS: browser registration, ticket, real ingestion, cited Ollama draft, source excerpt, and human approval';
+    fill(login, 'email', email); fill(login, 'password', password); login.requestSubmit();
+    await wait(() => text('#document-list').includes('reset-guide.txt'));
+    document.querySelector('#logout').click(); await wait(() => text('#message') === 'Signed out from all sessions.');
+    return ${libraryOnly} ? 'PASS: browser registration, ticket, real ingestion, document filters, persistence, and logout' : 'PASS: browser registration, ticket, persistent document library, real ingestion, cited Ollama draft, human approval, and logout';
   })()`;
   const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
   if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);

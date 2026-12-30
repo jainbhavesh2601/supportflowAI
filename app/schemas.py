@@ -149,6 +149,13 @@ class DocumentOut(BaseModel):
     created_at: datetime
 
 
+class DocumentPage(BaseModel):
+    items: list[DocumentOut]
+    total: int
+    limit: int
+    offset: int
+
+
 class Citation(BaseModel):
     document_id: str
     chunk_id: str

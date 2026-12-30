@@ -1,18 +1,54 @@
 from pathlib import PurePath
+from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from kombu.exceptions import OperationalError
-from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, load_only
 
 from app.api.tickets import ticket_editor
 from app.db import get_db
 from app.extraction import MAX_BYTES
 from app.models import Document, User
-from app.schemas import DocumentOut
+from app.schemas import DocumentOut, DocumentPage
 from app.security import current_user
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+@router.get("", response_model=DocumentPage)
+def list_documents(
+    document_status: Literal["queued", "processing", "ready", "failed"] | None = Query(
+        default=None, alias="status"
+    ),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    conditions = [Document.organization_id == user.organization_id]
+    if document_status:
+        conditions.append(Document.status == document_status)
+    total = db.scalar(select(func.count()).select_from(Document).where(*conditions))
+    items = db.scalars(
+        select(Document)
+        .options(
+            load_only(
+                Document.id,
+                Document.filename,
+                Document.status,
+                Document.error,
+                Document.queued_at,
+                Document.processing_started_at,
+                Document.created_at,
+            )
+        )
+        .where(*conditions)
+        .order_by(Document.created_at.desc(), Document.id.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return DocumentPage(items=items, total=total, limit=limit, offset=offset)
 
 
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_202_ACCEPTED)

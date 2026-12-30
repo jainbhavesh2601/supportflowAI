@@ -6,6 +6,7 @@ let session = 0;
 let selected = null;
 let documentId = null;
 let offset = 0;
+let documentOffset = 0;
 const limit = 10;
 
 function message(text, error = false) {
@@ -50,13 +51,14 @@ function el(tag, text, className) {
 }
 
 function resetWorkspace() {
-  selected = null; documentId = null; offset = 0;
+  selected = null; documentId = null; offset = 0; documentOffset = 0;
   $("#ticket-list").replaceChildren(); $("#workflows").replaceChildren();
+  $("#document-list").replaceChildren(); $("#document-page-info").textContent = "";
   $("#document-status").replaceChildren(); $("#document-status").hidden = true;
   $("#refresh-document").hidden = true; $("#ticket-actions").hidden = true;
   $("#selected-title").textContent = "Select a ticket";
   $("#selected-description").textContent = "Choose a ticket to start a grounded workflow.";
-  $("#filter").value = ""; $("#ticket-form").reset(); $("#upload").reset();
+  $("#filter").value = ""; $("#document-filter").value = ""; $("#ticket-form").reset(); $("#upload").reset();
 }
 
 $("#register").addEventListener("submit", run(async (event) => {
@@ -71,6 +73,7 @@ $("#login").addEventListener("submit", run(async (event) => {
   token = data.access_token; session += 1; form.reset(); resetWorkspace();
   $("#auth").hidden = true; $("#workspace").hidden = false; $("#logout").hidden = false;
   await loadTickets();
+  await loadDocuments();
 }));
 
 $("#logout").addEventListener("click", async () => {
@@ -134,14 +137,35 @@ $("#save-status").addEventListener("click", run(async () => {
 $("#upload").addEventListener("submit", run(async (event) => {
   const form = event.currentTarget;
   const doc = await api("/documents", { method: "POST", body: new FormData(form) });
-  documentId = doc.id; form.reset(); renderDocument(doc);
+  documentId = doc.id; form.reset(); renderDocument(doc); documentOffset = 0; $("#document-filter").value = "";
   $("#refresh-document").hidden = false; message("Document queued for ingestion.");
+  await loadDocuments();
 }));
 function renderDocument(doc) {
   const target = $("#document-status"); target.hidden = false;
   target.textContent = `${doc.filename}: ${doc.status}${doc.error ? ` — ${doc.error}` : ""}`;
 }
-$("#refresh-document").addEventListener("click", run(async () => renderDocument(await api(`/documents/${documentId}`))));
+$("#refresh-document").addEventListener("click", run(async () => { renderDocument(await api(`/documents/${documentId}`)); await loadDocuments(); }));
+
+async function loadDocuments() {
+  const query = new URLSearchParams({ limit, offset: documentOffset });
+  if ($("#document-filter").value) query.set("status", $("#document-filter").value);
+  const page = await api(`/documents?${query}`);
+  const list = $("#document-list"); list.replaceChildren();
+  if (!page.items.length) list.append(el("p", "No documents on this page."));
+  for (const doc of page.items) {
+    const row = el("div", undefined, "ticket-row");
+    row.append(el("strong", doc.filename), el("span", `${doc.status}${doc.error ? ` — ${doc.error}` : ""}`));
+    list.append(row);
+  }
+  $("#document-page-info").textContent = `${page.total ? page.offset + 1 : 0}–${page.offset + page.items.length} of ${page.total}`;
+  $("#document-prev").disabled = documentOffset === 0;
+  $("#document-next").disabled = documentOffset + limit >= page.total;
+}
+$("#documents-refresh").addEventListener("click", run(loadDocuments));
+$("#document-filter").addEventListener("change", run(async () => { documentOffset = 0; await loadDocuments(); }));
+$("#document-prev").addEventListener("click", run(async () => { documentOffset = Math.max(0, documentOffset - limit); await loadDocuments(); }));
+$("#document-next").addEventListener("click", run(async () => { documentOffset += limit; await loadDocuments(); }));
 
 $("#start-workflow").addEventListener("click", run(async () => {
   const ticketId = selected.id;
