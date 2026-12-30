@@ -2,6 +2,7 @@
 
 ## Unreleased — demonstration
 
+- Add opt-in, bounded automatic recovery for stalled background jobs with an independent recovery worker and audit records.
 - Add a tenant-scoped, paginated document library with status filtering to the API and workspace.
 - Pin runtime, development, and build dependencies with hashes; install them in Docker and CI.
 - Add account-wide session revocation on logout and a database migration; existing tokens require a new login.
