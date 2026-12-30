@@ -2,6 +2,24 @@
 
 SupportFlow AI is a multi-tenant support platform under construction. See [plan.md](plan.md) for milestones and [AGENT.md](AGENT.md) for working conventions. The vertical slice has been exercised with isolated PostgreSQL, Redis, Celery, and local Ollama models. Your configured services and production deployment may differ and have not been verified.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser workspace] --> API[FastAPI versioned API]
+    API --> DB[(PostgreSQL + pgvector)]
+    API --> Redis[(Redis queue and limits)]
+    Redis --> Worker[Celery worker]
+    Worker --> DB
+    Worker --> AI[Configured AI provider]
+    Scheduler[Optional recovery scheduler] --> Redis
+    Redis --> Recovery[Dedicated recovery worker]
+    Recovery --> DB
+    Recovery --> Redis
+```
+
+The API authenticates users and applies organization and role checks. Documents are extracted and chunked by workers; embeddings and metadata are stored in PostgreSQL. A controlled workflow classifies a ticket, retrieves organization-scoped chunks, and produces a schema-validated draft with citations for human review. Redis backs the queue and rate limits. The optional recovery worker requeues stale work with attempt fencing.
+
 ## Local development
 
 Use Python 3.11–3.13. Create a virtual environment, install the verified build and development dependencies with `pip install --require-hashes -r requirements-build.lock` and `pip install --require-hashes -r requirements-dev.lock`, then install the project with `pip install --no-build-isolation --no-deps -e .`. Set `DATABASE_URL` and a random `JWT_SECRET` of at least 32 characters in your environment, run `alembic upgrade head`, then `uvicorn app.main:app --reload`. Visit `/health` for process liveness, `/ready` for database, migration, and Redis readiness, or `/docs` for the API. Readiness returns 503 when a required dependency is unavailable or the database migration revision is not current; it does not check worker or AI-provider health. Run `ruff check .`, `ruff format --check .`, `pytest`, and `pip-audit` for checks. The included `.env.example` uses Compose service names and needs adjustment for an API running directly on the host.
@@ -24,7 +42,7 @@ The demonstration uses the same API and tenant permissions as Swagger. The token
 
 Register an organization and its initial administrator at `POST /api/v1/auth/register` with `organization`, `email`, and `password` (at least 12 characters). Log in at `POST /api/v1/auth/login` with email and password, then send the returned bearer token to create a ticket at `POST /api/v1/tickets` and read it at `GET /api/v1/tickets/{id}`. List tickets at `GET /api/v1/tickets` using optional `status`, `sort_by` (`created_at` or `title`), `direction`, `limit`, and `offset` parameters. Update title, description, or status with `PATCH /api/v1/tickets/{id}`. Admins and agents can write tickets, upload documents, and request AI work; viewers can read their organization's tickets, documents, and analysis records. Emails are currently unique across organizations.
 
-An administrator can create a 24-hour, single-use invitation with `POST /api/v1/organization/invitations` using `email` and role `agent` or `viewer`. The response contains a secret token once; share it securely with the intended recipient. No email is sent. The recipient submits the token and a new password to `POST /api/v1/invitations/accept`. Administrators can list members with `GET /api/v1/organization/members` and change an agent or viewer role with `PATCH /api/v1/organization/members/{id}`. The initial administrator cannot be changed or transferred yet. Invitation rate limiting and revocation are not implemented.
+An administrator can create a 24-hour, single-use invitation with `POST /api/v1/organization/invitations` using `email` and role `agent` or `viewer`. The response contains a secret token once; share it securely with the intended recipient. No email is sent. The recipient submits the token and a new password to `POST /api/v1/invitations/accept`. Administrators can list members with `GET /api/v1/organization/members` and change an agent or viewer role with `PATCH /api/v1/organization/members/{id}`. The initial administrator cannot be changed or transferred yet. Invitation creation and acceptance are rate-limited; invitation revocation is not implemented.
 
 The API is not production-ready: administrator transfer, finer-grained session controls, and the remaining planned features are outstanding. Session revocation is per account, not per device. Requests already in progress when a token is revoked may still complete.
 
@@ -34,7 +52,7 @@ Redis-backed limits protect all `/api/v1` routes. Defaults per client address ar
 
 The limiter uses the client address supplied by the ASGI server and does not directly trust `X-Forwarded-For`. Behind a reverse proxy, configure the server to trust forwarded addresses only from your own proxies and ensure the proxy removes untrusted forwarded headers; otherwise limits can be bypassed or all clients can share one limit. Per-address limits can also affect users behind shared networks.
 
-To request a background ticket analysis, call `POST /api/v1/tickets/{id}/analyses`, then poll `GET /api/v1/tickets/{id}/analyses/{analysis_id}`. The result contains a category (`billing`, `technical`, `account`, or `other`), priority (`low`, `medium`, `high`, or `urgent`), sentiment (`negative`, `neutral`, or `positive`), and summary. `GET /api/v1/tickets/{id}/analyses` lists prior analyses. Each record stores the model and ticket snapshot used. These are advisory results, generated on request; they do not change the ticket or send a response. Review them before relying on them.
+To request a background ticket analysis, call `POST /api/v1/tickets/{id}/analyses`, then poll `GET /api/v1/tickets/{id}/analyses/{analysis_id}`. The result contains a category (`billing`, `technical`, `account`, or `other`), priority (`low`, `medium`, `high`, or `urgent`), sentiment (`negative`, `neutral`, or `positive`), and summary. `GET /api/v1/tickets/{id}/analyses` lists prior analyses. Each record stores the model and ticket snapshot used. These advisory results can be requested manually or generated automatically when configured; they do not change the ticket or send a response. Review them before relying on them.
 
 Automatic analysis on ticket creation is **disabled by default**. After approving the configured provider's data handling and any paid calls, set `AUTO_ANALYZE_NEW_TICKETS=true` to queue analysis for each new ticket. The create response includes `automatic_analysis_id` and `automatic_analysis_queue_status` (`enqueued`, `failed`, or `uncertain`); poll the analysis endpoint for its actual status. A ticket and its analysis record are committed together. If queueing fails, the ticket still exists and the response reports the failure; check its analysis history before retrying. If the API process stops between database commit and queue publication, an analysis can remain queued without a message; optional stale-job recovery can address it. A configured AI base URL, API key, and answer model are required when this option is enabled.
 
@@ -105,3 +123,7 @@ To exercise automatic recovery after a real worker crash in an isolated test sta
 ## Deployment status
 
 See [deployment and operations](docs/deployment.md) for configuration, release checks, and recovery guidance. The application is not yet production-ready; the guide identifies the remaining blockers.
+
+## Interview explanation
+
+SupportFlow AI is a modular support API with a background AI workflow. I chose PostgreSQL with pgvector to keep tenant records and searchable documentation together, Redis and Celery to move ingestion and analysis out of request handling, and schema validation plus human review to constrain model output. Organization filters and role checks are enforced in the application and tested across tenants; this is not a substitute for database row-level security. Attempt fencing and optional bounded recovery protect stored results from stale workers, although retries can duplicate provider calls. The remaining work includes customer delivery, more complete audit and security controls, and validation of an actual deployment.

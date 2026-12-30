@@ -2,6 +2,7 @@
 
 ## Unreleased — demonstration
 
+- Add an architecture diagram and concise interview explanation; correct invitation and analysis documentation.
 - Add a self-contained worker-crash recovery drill to integration CI.
 - Add a disposable PostgreSQL backup-and-restore drill and run it in the integration CI job.
 - Pin supplied container images by digest and add a CI image build and smoke check.
