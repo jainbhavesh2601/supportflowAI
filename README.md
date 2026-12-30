@@ -100,6 +100,8 @@ To run these tests locally, provide `SUPPORTFLOW_TEST_DATABASE_URL` for a **disp
 
 For a separate disposable backup/restore drill, set `SUPPORTFLOW_BACKUP_TEST=1` and run `python tests/integration/check_backup_restore.py` with Docker available. It creates a temporary PostgreSQL container, migrates and backs up synthetic data, restores into a second database in that container, verifies ticket, document, and vector data, and removes the container. It does not back up your configured database.
 
+To exercise automatic recovery after a real worker crash in an isolated test stack, set `SUPPORTFLOW_CRASH_DRILL=1` and run `python tests/integration/run_crash_drill.py`. The test uses a simulated embedding service, kills only its own disposable worker, advances a synthetic job's age, verifies recovery and audit history, and removes its test stack. It does not test your configured deployment.
+
 ## Deployment status
 
 See [deployment and operations](docs/deployment.md) for configuration, release checks, and recovery guidance. The application is not yet production-ready; the guide identifies the remaining blockers.
