@@ -35,7 +35,7 @@ async function main() {
       if(url.includes('/workflows')) {
         if(url.endsWith('/review')) { reviewStatus='approved'; return json({status:reviewStatus}); }
         if(options.method === 'POST') return json({id:'test-workflow',status:'queued'});
-        return json([{id:'test-workflow',status:reviewStatus,escalated:false,generated_answer:'Check the manual.',citations:[{filename:'manual.txt',page:1,position:0}]}]);
+        return json([{id:'test-workflow',status:reviewStatus,escalated:false,generated_answer:'Check the manual.',citations:[{filename:'manual.txt',page:1,position:0,excerpt:'The cited source text.'}]}]);
       }
       return realFetch(url, options);
     };
@@ -43,6 +43,7 @@ async function main() {
     document.querySelector('#upload').requestSubmit(); await wait(() => document.querySelector('#document-status').textContent.includes('queued'));
     document.querySelector('#refresh-document').click(); await wait(() => document.querySelector('#document-status').textContent.includes('ready'));
     document.querySelector('#start-workflow').click(); await wait(() => document.querySelector('#workflows').textContent.includes('manual.txt, page 1'));
+    if(!document.querySelector('#workflows details').textContent.includes('The cited source text.')) throw Error('Source excerpt missing');
     const approve = [...document.querySelectorAll('#workflows button')].find(b => b.textContent === 'Approve draft'); if(!approve) throw Error('Review controls missing'); approve.click();
     await wait(() => document.querySelector('#message').textContent.includes('Draft approved.'));
     if(!document.querySelector('#workflows').textContent.includes('approved')) throw Error('Review status missing');

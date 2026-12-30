@@ -157,7 +157,13 @@ async function loadWorkflows(ticketId) {
     if (workflow.review_reason) card.append(el("p", `Review reason: ${workflow.review_reason}`));
     if (workflow.citations?.length) {
       card.append(el("h4", "Sources")); const sources = el("ul", undefined, "sources");
-      for (const citation of workflow.citations) sources.append(el("li", `${citation.filename}, page ${citation.page}, section ${citation.position}`));
+      for (const citation of workflow.citations) {
+        const item = el("li", `${citation.filename}, page ${citation.page}, section ${citation.position}`);
+        if (citation.excerpt) {
+          const details = el("details"); details.append(el("summary", "Read source excerpt"), el("p", citation.excerpt)); item.append(details);
+        }
+        sources.append(item);
+      }
       card.append(sources);
     }
     if (workflow.status === "awaiting_review") {
