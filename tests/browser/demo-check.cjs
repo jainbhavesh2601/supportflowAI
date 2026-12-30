@@ -32,6 +32,10 @@ async function main() {
       const json = (value) => Promise.resolve(new Response(JSON.stringify(value), {status:200,headers:{'Content-Type':'application/json'}}));
       if(url === '/api/v1/documents' && options.method === 'POST') return json({id:'test-doc',filename:'manual.txt',status:'queued'});
       if(url === '/api/v1/documents/test-doc') return json({id:'test-doc',filename:'manual.txt',status:'ready'});
+      if(url.endsWith('/analyses')) {
+        if(options.method === 'POST') return json({id:'test-analysis',status:'queued'});
+        return json([{id:'test-analysis',status:'complete',category:'account',priority:'low',sentiment:'neutral',summary:'<img src=x onerror=alert(1)>'}]);
+      }
       if(url.includes('/workflows')) {
         if(url.endsWith('/review')) { reviewStatus='approved'; return json({status:reviewStatus}); }
         if(options.method === 'POST') return json({id:'test-workflow',status:'queued'});
@@ -39,6 +43,8 @@ async function main() {
       }
       return realFetch(url, options);
     };
+    document.querySelector('#start-analysis').click(); await wait(() => document.querySelector('#analyses').textContent.includes('Category: account'));
+    if(document.querySelector('#analyses img')) throw Error('Analysis content was rendered as HTML');
     const input = document.querySelector('#upload input[type=file]'); const files = new DataTransfer(); files.items.add(new File(['test'], 'manual.txt', {type:'text/plain'})); input.files = files.files;
     document.querySelector('#upload').requestSubmit(); await wait(() => document.querySelector('#document-status').textContent.includes('queued'));
     document.querySelector('#refresh-document').click(); await wait(() => document.querySelector('#document-status').textContent.includes('ready'));
@@ -60,7 +66,7 @@ async function main() {
     await wait(() => document.querySelector('#message').textContent.includes('server-side revocation failed'));
     if(!document.querySelector('#workspace').hidden || document.querySelector('#ticket-list').textContent) throw Error('Failed logout did not clear workspace');
     window.fetch = realFetch;
-    return 'PASS: real registration, login, ticket, safe rendering, status update, logout; simulated workflow and failed logout UI';
+    return 'PASS: real registration, login, ticket, safe rendering, status update, logout; simulated analysis, workflow, and failed logout UI';
   })()`);
   console.log(result); ws.close();
 }

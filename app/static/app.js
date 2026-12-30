@@ -52,7 +52,7 @@ function el(tag, text, className) {
 
 function resetWorkspace() {
   selected = null; documentId = null; offset = 0; documentOffset = 0;
-  $("#ticket-list").replaceChildren(); $("#workflows").replaceChildren();
+  $("#ticket-list").replaceChildren(); $("#workflows").replaceChildren(); $("#analyses").replaceChildren();
   $("#document-list").replaceChildren(); $("#document-page-info").textContent = "";
   $("#document-status").replaceChildren(); $("#document-status").hidden = true;
   $("#refresh-document").hidden = true; $("#ticket-actions").hidden = true;
@@ -114,7 +114,8 @@ async function selectTicket(ticket) {
   $("#selected-description").textContent = ticket.description;
   $("#ticket-status").value = ticket.status;
   $("#ticket-actions").hidden = false;
-  $("#workflows").replaceChildren();
+  $("#workflows").replaceChildren(); $("#analyses").replaceChildren();
+  await loadAnalyses(ticket.id);
   await loadWorkflows(ticket.id);
   await loadTickets();
 }
@@ -169,6 +170,27 @@ $("#documents-refresh").addEventListener("click", run(loadDocuments));
 $("#document-filter").addEventListener("change", run(async () => { documentOffset = 0; await loadDocuments(); }));
 $("#document-prev").addEventListener("click", run(async () => { documentOffset = Math.max(0, documentOffset - limit); await loadDocuments(); }));
 $("#document-next").addEventListener("click", run(async () => { documentOffset += limit; await loadDocuments(); }));
+
+$("#start-analysis").addEventListener("click", run(async () => {
+  const ticketId = selected.id;
+  await api(`/tickets/${ticketId}/analyses`, { method: "POST" });
+  await loadAnalyses(ticketId); message("Analysis queued. Refresh analyses to check progress.");
+}));
+$("#refresh-analyses").addEventListener("click", run(async () => loadAnalyses(selected.id)));
+
+async function loadAnalyses(ticketId) {
+  const analyses = await api(`/tickets/${ticketId}/analyses`);
+  if (selected?.id !== ticketId) return;
+  const target = $("#analyses"); target.replaceChildren();
+  if (!analyses.length) target.append(el("p", "No analyses yet."));
+  for (const analysis of analyses) {
+    const card = el("article", undefined, "workflow");
+    card.append(el("h4", `Analysis · ${analysis.status.replaceAll("_", " ")}`));
+    if (analysis.summary) card.append(el("p", `Category: ${analysis.category}; priority: ${analysis.priority}; sentiment: ${analysis.sentiment}.\n${analysis.summary}`));
+    if (analysis.error) card.append(el("p", `Error: ${analysis.error}`));
+    target.append(card);
+  }
+}
 
 $("#start-workflow").addEventListener("click", run(async () => {
   const ticketId = selected.id;
