@@ -2,6 +2,7 @@
 
 ## Unreleased — demonstration
 
+- Add administrator-only, tenant-scoped audit history for key account, ticket, document, and membership actions.
 - Apply a configurable general rate limit to versioned API routes without a specialized limit.
 - Add opt-in, bounded automatic recovery for stalled background jobs with an independent recovery worker and audit records.
 - Add a tenant-scoped, paginated document library with status filtering to the API and workspace.
