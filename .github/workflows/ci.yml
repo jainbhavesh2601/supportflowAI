@@ -61,6 +61,9 @@ jobs:
       - run: python tests/integration/check_backup_restore.py
         env:
           SUPPORTFLOW_BACKUP_TEST: '1'
+      - run: python tests/integration/run_crash_drill.py
+        env:
+          SUPPORTFLOW_CRASH_DRILL: '1'
   container:
     runs-on: ubuntu-latest
     steps:
