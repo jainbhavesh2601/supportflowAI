@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SupportFlow AI · Workspace</title>
+  <link rel="stylesheet" href="/demo-assets/style.css">
+  <script src="/demo-assets/app.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/">SupportFlow <span>AI</span></a><div class="header-right"><a href="/docs">API docs</a><button id="logout" class="quiet" hidden>Sign out</button></div></header>
+  <main>
+    <div class="intro"><div><p class="eyebrow">SUPPORT WORKSPACE</p><h1>Make room for better answers.</h1><p>Manage tickets, bring in your documentation, and review grounded drafts.</p></div><p class="notice">Demo workspace <span>·</span> Responses are never sent to customers.</p></div>
+    <p id="message" class="message" role="status" aria-live="polite" hidden></p>
+    <section id="auth" class="auth-grid" aria-label="Account access">
+      <form id="login" class="panel"><p class="step">01 / ACCOUNT</p><h2>Welcome back</h2><p>Sign in to your organization.</p><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>
+      <form id="register" class="panel"><p class="step">NEW ORGANIZATION</p><h2>Get started</h2><p>Create an organization and its administrator.</p><label>Organization<input name="organization" maxlength="120" required></label><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password <small>At least 12 characters</small><input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><button class="secondary">Create account</button></form>
+    </section>
+    <div id="workspace" hidden>
+      <div class="workspace-heading"><div><p class="step">YOUR WORKSPACE</p><h2>Support desk</h2></div><p>Changes are scoped to your organization.</p></div>
+      <div class="layout">
+        <section class="panel tickets"><div class="section-heading"><div><p class="step">01 / TICKETS</p><h3>Ticket queue</h3></div><button id="refresh-tickets" class="quiet">Refresh</button></div>
+          <form id="ticket-form" class="stack"><label>Title<input name="title" maxlength="200" required></label><label>Description<textarea name="description" maxlength="20000" rows="3" required></textarea></label><button>Create ticket</button></form>
+          <div class="list-heading"><h4>Tickets</h4><label class="inline">Status <select id="filter"><option value="">All</option><option value="open">Open</option><option value="in_progress">In progress</option><option value="closed">Closed</option></select></label></div><div id="ticket-list" class="ticket-list"></div><div class="pager"><button id="prev" class="quiet">Previous</button><span id="page-info"></span><button id="next" class="quiet">Next</button></div>
+        </section>
+        <div class="right-column">
+          <section class="panel"><p class="step">02 / KNOWLEDGE</p><h3>Upload documentation</h3><p>Text or PDF, up to 5 MiB. Wait until ingestion is ready before drafting.</p><form id="upload" class="stack"><label>File<input name="file" type="file" accept=".txt,.pdf" required></label><button class="secondary">Upload document</button></form><div id="document-status" class="result" hidden></div><button id="refresh-document" class="quiet" hidden>Check ingestion status</button></section>
+          <section class="panel"><p class="step">03 / DRAFT & REVIEW</p><h3 id="selected-title">Select a ticket</h3><p id="selected-description">Choose a ticket to start a grounded workflow.</p><div id="ticket-actions" hidden><label>Ticket status <select id="ticket-status"><option value="open">Open</option><option value="in_progress">In progress</option><option value="closed">Closed</option></select></label><div class="actions"><button id="save-status" class="secondary">Update status</button><button id="start-workflow">Generate draft</button><button id="refresh-workflows" class="quiet">Refresh drafts</button></div><div id="workflows"></div></div></section>
+        </div>
+      </div>
+    </div>
+  </main>
+  <footer>SupportFlow AI <span> / </span> Human review stays in the loop.</footer>
+</body>
+</html>

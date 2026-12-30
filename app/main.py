@@ -1,9 +1,11 @@
 """Application entry point."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app import health as checks
 from app.api import analysis, answers, auth, documents, jobs, members, tickets, workflows
@@ -20,6 +22,9 @@ async def lifespan(application: FastAPI):
 
 
 app = FastAPI(title="SupportFlow AI", version="0.1.0", lifespan=lifespan)
+app.mount(
+    "/demo-assets", StaticFiles(directory=Path(__file__).parent / "static"), name="demo-assets"
+)
 app.add_middleware(RateLimitMiddleware)
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(tickets.router, prefix="/api/v1")
@@ -30,6 +35,13 @@ app.include_router(members.router, prefix="/api/v1")
 app.include_router(workflows.router, prefix="/api/v1")
 app.include_router(workflows.queue_router, prefix="/api/v1")
 app.include_router(jobs.router, prefix="/api/v1")
+
+
+@app.get("/", include_in_schema=False)
+def demo() -> FileResponse:
+    return FileResponse(
+        Path(__file__).parent / "static" / "index.html", headers={"Cache-Control": "no-store"}
+    )
 
 
 @app.get("/health", tags=["operations"])
