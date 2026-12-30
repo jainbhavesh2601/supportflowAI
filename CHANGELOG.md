@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — demonstration
+
+- Added a same-origin demonstration workspace for authentication, tickets, document ingestion, and reviewed AI drafts with citations.
+
 ## Unreleased
 
 - Established the phased project plan and repository conventions.

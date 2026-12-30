@@ -1,0 +1,14 @@
+# Phase 5: Demonstration workspace
+
+## Same-origin interface
+
+- Added a browser workspace for registration, login, ticket creation and status, filtering and pagination, document upload and status, and controlled workflow drafts, citations, and review. The page keeps its bearer token in memory and uses the existing tenant-protected API.
+- Files changed: `app/main.py`, `app/static/`, `pyproject.toml`, `tests/test_demo.py`, `tests/browser/demo-check.cjs`, README, changelog, and plan.
+- Design: a quiet support-desk layout with a green knowledge accent; ticket content and source references carry the information. The page uses responsive layouts, labeled controls, and text-only rendering of server data.
+- Commands: `node --check app/static/app.js`, `python -m pytest`, `ruff check .`, `ruff format --check .`, `pip-audit`, and an isolated headless Edge session against a temporary SQLite application.
+- Tests: 52 passed and four opt-in service tests were skipped in the full pytest run. Ruff checks, JavaScript syntax checks, and dependency audit passed; the audit could not evaluate the unpublished local project. A wheel built with existing system tools contained all three frontend assets. The browser exercised real registration, login, ticket creation, text rendering, status update, and sign-out. Document upload, source display, and approval controls were exercised in that browser with simulated API responses, not a real provider. The endpoint test checks the page and static assets are served and the ticket API remains protected. One third-party TestClient deprecation warning remains.
+- Concepts: same-origin requests avoid an extra frontend service; authorization remains on the API. In-memory tokens reduce persistence but do not revoke issued tokens.
+- Limitations: document/workflow UI has not been exercised end to end with a real worker and provider. The interface does not list older uploaded documents, poll automatically, expose all API features, or send customer responses. It is a demonstration, not a production-ready frontend. Refreshing the page clears the session.
+- Next: run a full browser test with disposable PostgreSQL, Redis, Celery, and local Ollama; complete remaining operational safeguards and release acceptance checks.
+
+The optional `tests/browser/demo-check.cjs` check requires Node 22 or newer, a disposable local database and API, and an isolated Chromium-based browser profile with remote debugging enabled. Open the demo in that browser first, set `SUPPORTFLOW_BROWSER_TEST=1`, then run `node tests/browser/demo-check.cjs`. It defaults to the demo at `http://127.0.0.1:18765/` and debugger at `http://127.0.0.1:18766`; override them with `SUPPORTFLOW_BROWSER_APP` and `SUPPORTFLOW_BROWSER_DEBUG` if needed. The check creates a synthetic account and ticket, so never point it at a database containing important data. It substitutes only the document and workflow responses inside the test browser.
