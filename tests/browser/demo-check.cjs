@@ -51,8 +51,16 @@ async function main() {
     document.querySelector('#ticket-status').value = 'closed'; document.querySelector('#save-status').click();
     await wait(() => document.querySelector('#message').textContent === 'Ticket updated.');
     document.querySelector('#logout').click();
+    await wait(() => document.querySelector('#message').textContent === 'Signed out from all sessions.');
     if(!document.querySelector('#workspace').hidden || document.querySelector('#ticket-list').textContent) throw Error('Sign out did not clear workspace');
-    return 'PASS: real registration, login, ticket creation, safe rendering, status update, and logout; simulated document and workflow review UI';
+    fill(login,'email',email); fill(login,'password',password); login.requestSubmit();
+    await wait(() => !document.querySelector('#workspace').hidden && document.querySelector('#ticket-list').textContent.includes('<img'));
+    window.fetch = (url, options) => url === '/api/v1/auth/logout' ? Promise.resolve(new Response('', {status:503})) : realFetch(url, options);
+    document.querySelector('#logout').click();
+    await wait(() => document.querySelector('#message').textContent.includes('server-side revocation failed'));
+    if(!document.querySelector('#workspace').hidden || document.querySelector('#ticket-list').textContent) throw Error('Failed logout did not clear workspace');
+    window.fetch = realFetch;
+    return 'PASS: real registration, login, ticket, safe rendering, status update, logout; simulated workflow and failed logout UI';
   })()`);
   console.log(result); ws.close();
 }

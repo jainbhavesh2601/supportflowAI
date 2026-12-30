@@ -73,10 +73,19 @@ $("#login").addEventListener("submit", run(async (event) => {
   await loadTickets();
 }));
 
-$("#logout").addEventListener("click", () => {
+$("#logout").addEventListener("click", async () => {
+  const previousToken = token;
   token = null; session += 1; resetWorkspace();
+  const currentSession = session;
   $("#workspace").hidden = true; $("#logout").hidden = true; $("#auth").hidden = false;
-  message("Signed out of this browser session.");
+  message("Signing out from all sessions…");
+  try {
+    const response = await fetch("/api/v1/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${previousToken}` }, cache: "no-store" });
+    if (!response.ok) throw new Error();
+    if (session === currentSession) message("Signed out from all sessions.");
+  } catch {
+    if (session === currentSession) message("Signed out locally, but server-side revocation failed. Sign in and try again.", true);
+  }
 });
 
 async function loadTickets() {

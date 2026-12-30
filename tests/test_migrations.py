@@ -5,6 +5,33 @@ from sqlalchemy import create_engine, text
 from app.config import get_settings
 
 
+def test_session_version_migration_preserves_existing_user(tmp_path, monkeypatch):
+    database_url = f"sqlite:///{(tmp_path / 'sessions.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("JWT_SECRET", "test-only-secret-at-least-32-characters")
+    get_settings.cache_clear()
+    config = Config("alembic.ini")
+    command.upgrade(config, "0007")
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO organizations (id, name) VALUES ('org', 'test')"))
+        connection.execute(
+            text(
+                "INSERT INTO users (id, organization_id, email, password_hash, role) VALUES ('user', 'org', 'test@example.com', 'hash', 'admin')"
+            )
+        )
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert (
+            connection.execute(
+                text("SELECT token_version FROM users WHERE id = 'user'")
+            ).scalar_one()
+            == 0
+        )
+    engine.dispose()
+    get_settings.cache_clear()
+
+
 def test_migration_preserves_percent_in_database_url(tmp_path, monkeypatch):
     database_path = tmp_path / "database%name.sqlite"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database_path.as_posix()}")

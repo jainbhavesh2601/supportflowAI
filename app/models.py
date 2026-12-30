@@ -29,6 +29,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="admin")
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class Invitation(Base):

@@ -34,6 +34,16 @@ async function main() {
       ws.send(JSON.stringify({ id: key, method, params }));
     });
   }
+  let ready = false;
+  for (let attempt = 0; attempt < 80 && !ready; attempt++) {
+    const check = await send("Runtime.evaluate", {
+      expression: "document.readyState === 'complete' && !!document.querySelector('#register') && typeof crypto.randomUUID === 'function'",
+      returnByValue: true,
+    });
+    ready = check.result.value === true;
+    if (!ready) await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  if (!ready) throw Error("Demo page did not become ready");
   const expression = `(async () => {
     const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const text = selector => document.querySelector(selector).textContent;
@@ -83,6 +93,7 @@ async function main() {
     approve.click(); await wait(() => text('#message').includes('Draft approved.'));
     if (!workflows.textContent.includes('approved')) throw Error('Approval status missing');
     document.querySelector('#logout').click();
+    await wait(() => text('#message') === 'Signed out from all sessions.');
     if (!document.querySelector('#workspace').hidden) throw Error('Sign out failed');
     return 'PASS: browser registration, ticket, real ingestion, cited Ollama draft, source excerpt, and human approval';
   })()`;

@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Organization, User
 from app.schemas import Login, Register, Token, UserOut
-from app.security import create_token, dummy_password_hash, password_hash
+from app.security import create_token, current_user, dummy_password_hash, password_hash
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -37,4 +37,10 @@ def login(data: Login, db: Session = Depends(get_db)):
     )
     if user is None or not verified:
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    return Token(access_token=create_token(user.id))
+    return Token(access_token=create_token(user.id, user.token_version))
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    db.execute(update(User).where(User.id == user.id).values(token_version=User.token_version + 1))
+    db.commit()
