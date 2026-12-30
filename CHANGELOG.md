@@ -2,6 +2,7 @@
 
 ## Unreleased — demonstration
 
+- Add a tenant-scoped, paginated document library with status filtering to the API and workspace.
 - Pin runtime, development, and build dependencies with hashes; install them in Docker and CI.
 - Add account-wide session revocation on logout and a database migration; existing tokens require a new login.
 - Display source excerpts alongside citations for human review; add a disposable browser-to-worker acceptance environment and JavaScript syntax checks.
