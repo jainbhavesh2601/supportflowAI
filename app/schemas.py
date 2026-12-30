@@ -228,3 +228,13 @@ class JobRecoveryOut(BaseModel):
     previous_status: str
     status: str
     created_at: datetime
+
+
+class AuditEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    actor_id: str
+    action: str
+    resource_type: str
+    resource_id: str
+    created_at: datetime

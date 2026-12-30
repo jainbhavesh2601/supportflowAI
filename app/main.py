@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import health as checks
-from app.api import analysis, answers, auth, documents, jobs, members, tickets, workflows
+from app.api import analysis, answers, audit, auth, documents, jobs, members, tickets, workflows
 from app.rate_limit import RateLimitMiddleware
 
 
@@ -35,6 +35,7 @@ app.include_router(members.router, prefix="/api/v1")
 app.include_router(workflows.router, prefix="/api/v1")
 app.include_router(workflows.queue_router, prefix="/api/v1")
 app.include_router(jobs.router, prefix="/api/v1")
+app.include_router(audit.router, prefix="/api/v1")
 
 
 @app.get("/", include_in_schema=False)

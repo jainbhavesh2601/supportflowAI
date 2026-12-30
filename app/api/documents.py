@@ -7,6 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, load_only
 
 from app.api.tickets import ticket_editor
+from app.audit import record
 from app.db import get_db
 from app.extraction import MAX_BYTES
 from app.models import Document, User
@@ -63,6 +64,8 @@ async def upload_document(
         raise HTTPException(status_code=413, detail="File is empty or exceeds the size limit")
     document = Document(organization_id=user.organization_id, filename=filename, content=content)
     db.add(document)
+    db.flush()
+    record(db, user, "document.uploaded", "document", document.id)
     db.commit()
     db.refresh(document)
     try:

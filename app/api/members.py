@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.audit import record
 from app.db import get_db
 from app.models import Invitation, User
 from app.schemas import (
@@ -42,16 +43,17 @@ def create_invitation(
 ):
     token = secrets.token_urlsafe(32)
     expires_at = datetime.now(UTC) + timedelta(hours=24)
-    db.add(
-        Invitation(
-            organization_id=user.organization_id,
-            created_by_id=user.id,
-            email=data.email,
-            role=data.role,
-            token_hash=token_digest(token),
-            expires_at=expires_at,
-        )
+    invitation = Invitation(
+        organization_id=user.organization_id,
+        created_by_id=user.id,
+        email=data.email,
+        role=data.role,
+        token_hash=token_digest(token),
+        expires_at=expires_at,
     )
+    db.add(invitation)
+    db.flush()
+    record(db, user, "invitation.created", "invitation", invitation.id)
     db.commit()
     response.headers["Cache-Control"] = "no-store"
     return InvitationToken(token=token, expires_at=expires_at)
@@ -83,6 +85,8 @@ def accept_invitation(data: InvitationAccept, db: Session = Depends(get_db)):
     )
     db.add(user)
     try:
+        db.flush()
+        record(db, user, "invitation.accepted", "user", user.id)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -122,6 +126,7 @@ def change_role(
     if member.role == "admin":
         raise HTTPException(status_code=403, detail="Administrator role cannot be changed")
     member.role = data.role
+    record(db, user, "member.role_changed", "user", member.id)
     db.commit()
     db.refresh(member)
     return member

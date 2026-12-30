@@ -324,3 +324,30 @@ def test_automatic_recovery_concurrent_scanners_enqueue_once(services, monkeypat
     with Session(engine) as db:
         records = db.scalars(select(JobRecovery).where(JobRecovery.job_id == document_id)).all()
         assert len(records) == 1 and records[0].trigger == "automatic"
+
+
+def test_postgres_audit_history_is_isolated_by_organization(services):
+    from secrets import token_urlsafe
+
+    suffix = uuid4().hex
+    password = token_urlsafe(24)
+    with TestClient(app) as api:
+        headers = []
+        for name in ("first", "second"):
+            email = f"audit-{name}-{suffix}@example.test"
+            payload = {"organization": name, "email": email, "password": password}
+            assert api.post("/api/v1/auth/register", json=payload).status_code == 201
+            token = api.post(
+                "/api/v1/auth/login", json={"email": email, "password": password}
+            ).json()["access_token"]
+            headers.append({"Authorization": f"Bearer {token}"})
+        ticket = api.post(
+            "/api/v1/tickets", headers=headers[0], json={"title": "test", "description": "private"}
+        ).json()
+        first = api.get("/api/v1/audit-events", headers=headers[0]).json()
+        other = api.get("/api/v1/audit-events", headers=headers[1]).json()
+        assert any(
+            event["action"] == "ticket.created" and event["resource_id"] == ticket["id"]
+            for event in first
+        )
+        assert all(event["resource_id"] != ticket["id"] for event in other)

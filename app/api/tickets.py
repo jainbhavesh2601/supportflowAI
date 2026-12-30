@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.audit import record
 from app.db import get_db
 from app.models import Ticket, User
 from app.schemas import TicketCreate, TicketOut, TicketPage, TicketUpdate
@@ -26,6 +27,8 @@ def create_ticket(
         **data.model_dump(), organization_id=user.organization_id, created_by_id=user.id
     )
     db.add(ticket)
+    db.flush()
+    record(db, user, "ticket.created", "ticket", ticket.id)
     db.commit()
     db.refresh(ticket)
     return ticket
@@ -81,6 +84,7 @@ def update_ticket(
         raise HTTPException(status_code=404, detail="Ticket not found")
     for key, value in data.model_dump(exclude_unset=True).items():
         setattr(ticket, key, value)
+    record(db, user, "ticket.updated", "ticket", ticket.id)
     db.commit()
     db.refresh(ticket)
     return ticket

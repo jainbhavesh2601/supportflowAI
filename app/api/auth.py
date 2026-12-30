@@ -3,6 +3,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.audit import record
 from app.db import get_db
 from app.models import Organization, User
 from app.schemas import Login, Register, Token, UserOut
@@ -21,6 +22,8 @@ def register(data: Register, db: Session = Depends(get_db)):
     )
     db.add(user)
     try:
+        db.flush()
+        record(db, user, "organization.registered", "organization", org.id)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -37,10 +40,13 @@ def login(data: Login, db: Session = Depends(get_db)):
     )
     if user is None or not verified:
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    record(db, user, "auth.login", "user", user.id)
+    db.commit()
     return Token(access_token=create_token(user.id, user.token_version))
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(user: User = Depends(current_user), db: Session = Depends(get_db)):
     db.execute(update(User).where(User.id == user.id).values(token_version=User.token_version + 1))
+    record(db, user, "auth.logout", "user", user.id)
     db.commit()
