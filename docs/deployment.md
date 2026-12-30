@@ -1,6 +1,6 @@
 # Deployment and operations
 
-SupportFlow AI is still under development. The Compose stack is suitable for local development or a controlled staging environment. It is **not production-ready**: complete audit coverage, customer delivery, additional application security safeguards, and fully reproducible container builds remain outstanding. Automatic recovery is opt-in and needs operational monitoring. Python dependencies are hash-locked; the base image and system packages are not pinned by digest. AI decisions and drafts require human review. Do not use real customer data until the deployment and application are reviewed for your requirements.
+SupportFlow AI is still under development. The Compose stack is suitable for local development or a controlled staging environment. It is **not production-ready**: complete audit coverage, customer delivery, additional application security safeguards, and deployment-specific validation remain outstanding. Automatic recovery is opt-in and needs operational monitoring. Python dependencies are hash-locked and supplied container images are pinned by digest, but images still need vulnerability scanning and updates. AI decisions and drafts require human review. Do not use real customer data until the deployment and application are reviewed for your requirements.
 
 ## Architecture and prerequisites
 

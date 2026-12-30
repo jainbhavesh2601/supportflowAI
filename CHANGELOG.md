@@ -2,6 +2,7 @@
 
 ## Unreleased — demonstration
 
+- Pin supplied container images by digest and add a CI image build and smoke check.
 - Add opt-in background analysis for newly created tickets with explicit queue outcomes.
 - Add administrator-only, tenant-scoped audit history for key account, ticket, document, and membership actions.
 - Apply a configurable general rate limit to versioned API routes without a specialized limit.

@@ -14,7 +14,7 @@ uv pip compile --universal --generate-hashes --output-file requirements.lock pyp
 uv pip compile --universal --generate-hashes --constraint requirements.lock --extra dev --output-file requirements-dev.lock pyproject.toml
 ```
 
-Review and test lock updates together. The Python base image and system packages are not pinned by digest, so dependency locks alone do not make the entire container build reproducible.
+Review and test lock updates together. The Python base image and the supplied PostgreSQL and Redis images are pinned to multi-platform digests. Dependabot is configured to check Dockerfile and GitHub Actions updates when enabled in the hosted repository; update Compose image digests deliberately as well. Pinning does not prove images are vulnerability-free or make every build artifact byte-for-byte reproducible.
 
 ### Demonstration workspace
 
