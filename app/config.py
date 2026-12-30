@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = Field(default=1536)
     embedding_request_dimensions: int | None = None
     answer_model: str | None = None
+    auto_analyze_new_tickets: bool = False
     escalate_high_priority: bool = True
     escalate_negative_sentiment: bool = True
     rate_limit_enabled: bool = True

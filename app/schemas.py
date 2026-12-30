@@ -91,6 +91,11 @@ class TicketOut(BaseModel):
     created_at: datetime
 
 
+class TicketCreateOut(TicketOut):
+    automatic_analysis_id: str | None = None
+    automatic_analysis_queue_status: Literal["enqueued", "failed", "uncertain"] | None = None
+
+
 class TicketUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str | None = Field(default=None, min_length=1, max_length=200)

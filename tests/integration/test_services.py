@@ -351,3 +351,73 @@ def test_postgres_audit_history_is_isolated_by_organization(services):
             for event in first
         )
         assert all(event["resource_id"] != ticket["id"] for event in other)
+
+
+def test_automatic_analysis_runs_in_worker_and_remains_tenant_scoped(services, monkeypatch):
+    from secrets import token_urlsafe
+
+    from celery.contrib.testing.worker import start_worker
+
+    from app import worker
+    from app.ai import TicketAnalysisResult
+
+    _, redis_url = services
+    monkeypatch.setenv("AUTO_ANALYZE_NEW_TICKETS", "true")
+    get_settings.cache_clear()
+    monkeypatch.setattr(
+        worker,
+        "analyze_ticket",
+        lambda *_: TicketAnalysisResult(
+            category="account", priority="low", sentiment="neutral", summary="Test summary"
+        ),
+    )
+    previous_broker = worker.celery_app.conf.broker_url
+    previous_queue = worker.celery_app.conf.task_default_queue
+    queue = "supportflow-test-" + uuid4().hex
+    worker.celery_app.conf.broker_url = redis_url
+    worker.celery_app.conf.task_default_queue = queue
+    password = token_urlsafe(24)
+    suffix = uuid4().hex
+    try:
+        with start_worker(
+            worker.celery_app,
+            pool="solo",
+            concurrency=1,
+            queues=[queue],
+            perform_ping_check=False,
+            loglevel="WARNING",
+        ):  # noqa: SIM117
+            with TestClient(app) as api:
+                headers = []
+                for name in ("first", "second"):
+                    email = f"automatic-{name}-{suffix}@example.test"
+                    assert (
+                        api.post(
+                            "/api/v1/auth/register",
+                            json={"organization": name, "email": email, "password": password},
+                        ).status_code
+                        == 201
+                    )
+                    token = api.post(
+                        "/api/v1/auth/login", json={"email": email, "password": password}
+                    ).json()["access_token"]
+                    headers.append({"Authorization": f"Bearer {token}"})
+                response = api.post(
+                    "/api/v1/tickets",
+                    headers=headers[0],
+                    json={"title": "test", "description": "details"},
+                )
+                assert response.status_code == 201
+                ticket = response.json()
+                assert ticket["automatic_analysis_queue_status"] == "enqueued"
+                url = f"/api/v1/tickets/{ticket['id']}/analyses/{ticket['automatic_analysis_id']}"
+                assert api.get(url, headers=headers[1]).status_code == 404
+                for _ in range(100):
+                    analysis = api.get(url, headers=headers[0]).json()
+                    if analysis["status"] == "complete":
+                        break
+                    time.sleep(0.1)
+                assert analysis["status"] == "complete" and analysis["category"] == "account"
+    finally:
+        worker.celery_app.conf.broker_url = previous_broker
+        worker.celery_app.conf.task_default_queue = previous_queue

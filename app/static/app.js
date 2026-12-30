@@ -123,7 +123,10 @@ $("#ticket-form").addEventListener("submit", run(async (event) => {
   const form = event.currentTarget;
   const ticket = await api("/tickets", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(form))) });
   form.reset(); offset = 0; $("#filter").value = "";
-  await selectTicket(ticket); message("Ticket created.");
+  await selectTicket(ticket);
+  if (ticket.automatic_analysis_queue_status === "enqueued") message("Ticket created. Automatic analysis queued.");
+  else if (ticket.automatic_analysis_queue_status) message("Ticket created, but automatic analysis queueing could not be confirmed. Check the analysis history.", true);
+  else message("Ticket created.");
 }));
 $("#refresh-tickets").addEventListener("click", run(loadTickets));
 $("#filter").addEventListener("change", run(async () => { offset = 0; await loadTickets(); }));

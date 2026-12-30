@@ -1,16 +1,20 @@
+import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from kombu.exceptions import OperationalError
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.audit import record
+from app.config import get_settings
 from app.db import get_db
-from app.models import Ticket, User
-from app.schemas import TicketCreate, TicketOut, TicketPage, TicketUpdate
+from app.models import Ticket, TicketAnalysis, User
+from app.schemas import TicketCreate, TicketCreateOut, TicketOut, TicketPage, TicketUpdate
 from app.security import current_user
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
+logger = logging.getLogger(__name__)
 
 
 def ticket_editor(user: User = Depends(current_user)) -> User:
@@ -19,19 +23,55 @@ def ticket_editor(user: User = Depends(current_user)) -> User:
     return user
 
 
-@router.post("", response_model=TicketOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TicketCreateOut, status_code=status.HTTP_201_CREATED)
 def create_ticket(
     data: TicketCreate, user: User = Depends(ticket_editor), db: Session = Depends(get_db)
 ):
+    settings = get_settings()
+    if settings.auto_analyze_new_tickets and not all(
+        (settings.ai_base_url, settings.ai_api_key, settings.answer_model)
+    ):
+        raise HTTPException(status_code=503, detail="Automatic analysis provider is not configured")
     ticket = Ticket(
         **data.model_dump(), organization_id=user.organization_id, created_by_id=user.id
     )
     db.add(ticket)
     db.flush()
     record(db, user, "ticket.created", "ticket", ticket.id)
+    analysis = None
+    if settings.auto_analyze_new_tickets:
+        analysis = TicketAnalysis(
+            organization_id=user.organization_id,
+            ticket_id=ticket.id,
+            requested_by_id=user.id,
+            ticket_title=ticket.title,
+            ticket_description=ticket.description,
+            model=settings.answer_model,
+        )
+        db.add(analysis)
+        db.flush()
     db.commit()
     db.refresh(ticket)
-    return ticket
+    result = TicketCreateOut.model_validate(ticket)
+    if analysis is not None:
+        result.automatic_analysis_id = analysis.id
+        try:
+            from app.worker import analyze_task
+
+            analyze_task.delay(analysis.id)
+        except (OperationalError, OSError):
+            failed = db.scalar(
+                update(TicketAnalysis)
+                .where(TicketAnalysis.id == analysis.id, TicketAnalysis.status == "queued")
+                .values(status="failed", error="Unable to queue analysis")
+                .returning(TicketAnalysis.id)
+            )
+            db.commit()
+            result.automatic_analysis_queue_status = "failed" if failed else "uncertain"
+            logger.warning("Unable to confirm automatic analysis queueing for ticket %s", ticket.id)
+        else:
+            result.automatic_analysis_queue_status = "enqueued"
+    return result
 
 
 @router.get("", response_model=TicketPage)
