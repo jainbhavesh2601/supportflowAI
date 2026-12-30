@@ -58,6 +58,9 @@ jobs:
       - run: python -m pip install --no-build-isolation --no-deps -e .
       - run: python -m pip check
       - run: pytest tests/integration -q
+      - run: python tests/integration/check_backup_restore.py
+        env:
+          SUPPORTFLOW_BACKUP_TEST: '1'
   container:
     runs-on: ubuntu-latest
     steps:
