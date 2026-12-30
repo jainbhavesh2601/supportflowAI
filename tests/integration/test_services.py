@@ -379,14 +379,14 @@ def test_automatic_analysis_runs_in_worker_and_remains_tenant_scoped(services, m
     password = token_urlsafe(24)
     suffix = uuid4().hex
     try:
-        with start_worker(
+        with start_worker(  # noqa: SIM117
             worker.celery_app,
             pool="solo",
             concurrency=1,
             queues=[queue],
             perform_ping_check=False,
             loglevel="WARNING",
-        ):  # noqa: SIM117
+        ):
             with TestClient(app) as api:
                 headers = []
                 for name in ("first", "second"):
