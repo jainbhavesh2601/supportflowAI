@@ -98,6 +98,8 @@ The default `pytest` run skips tests requiring external services. CI separately 
 
 To run these tests locally, provide `SUPPORTFLOW_TEST_DATABASE_URL` for a **disposable local PostgreSQL database named `supportflow_test`** and `SUPPORTFLOW_TEST_REDIS_URL` for local Redis database 15, then run `pytest tests/integration -q`. The tests apply migrations and create synthetic rows and queue entries; never point them at a database or Redis instance containing important data. Without both variables the integration tests are skipped.
 
+For a separate disposable backup/restore drill, set `SUPPORTFLOW_BACKUP_TEST=1` and run `python tests/integration/check_backup_restore.py` with Docker available. It creates a temporary PostgreSQL container, migrates and backs up synthetic data, restores into a second database in that container, verifies ticket, document, and vector data, and removes the container. It does not back up your configured database.
+
 ## Deployment status
 
 See [deployment and operations](docs/deployment.md) for configuration, release checks, and recovery guidance. The application is not yet production-ready; the guide identifies the remaining blockers.
