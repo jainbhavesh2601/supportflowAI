@@ -16,7 +16,15 @@ from app.models import Document, DocumentChunk, SupportWorkflow, TicketAnalysis,
 from app.workflow_tasks import add_event, process_workflow
 
 celery_app = Celery("supportflow", broker=get_settings().redis_url)
-celery_app.conf.update(task_serializer="json", accept_content=["json"], task_ignore_result=True)
+celery_app.conf.update(
+    task_serializer="json",
+    accept_content=["json"],
+    task_ignore_result=True,
+    task_routes={"supportflow.recover_stale_jobs": {"queue": "supportflow_recovery"}},
+    beat_schedule={
+        "recover-stale-jobs": {"task": "supportflow.recover_stale_jobs", "schedule": 60.0}
+    },
+)
 logger = logging.getLogger(__name__)
 
 
@@ -142,3 +150,14 @@ def workflow_task(self, workflow_id: str):
         if retrying:
             raise self.retry(exc=exc, countdown=2**self.request.retries * 10) from exc
         raise
+
+
+@celery_app.task(name="supportflow.recover_stale_jobs")
+def recover_stale_task():
+    from app.auto_recovery import recover_stale_jobs
+
+    with Session(get_engine()) as db:
+        count = recover_stale_jobs(
+            db, {"documents": ingest_task, "analyses": analyze_task, "workflows": workflow_task}
+        )
+    logger.info("Automatic recovery enqueued %d jobs", count)

@@ -154,7 +154,8 @@ class JobRecovery(Base):
     __tablename__ = "job_recoveries"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
-    requested_by_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    requested_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    trigger: Mapped[str] = mapped_column(String(20), default="manual", server_default="manual")
     kind: Mapped[str] = mapped_column(String(20))
     job_id: Mapped[str] = mapped_column(String(36), index=True)
     previous_status: Mapped[str] = mapped_column(String(24))

@@ -29,11 +29,13 @@ services:
       DATABASE_URL: postgresql+psycopg://supportflow_test:${SF_BROWSER_TEST_PASSWORD}@db:5432/supportflow_test
       JWT_SECRET: ${SF_BROWSER_TEST_JWT:?Set a temporary test secret}
       REDIS_URL: redis://redis:6379/0
-      AI_BASE_URL: http://host.docker.internal:11434/v1
+      AI_BASE_URL: ${SF_BROWSER_AI_BASE_URL:-http://host.docker.internal:11434/v1}
       AI_API_KEY: ${SF_BROWSER_AI_KEY:?Set the local provider placeholder}
       EMBEDDING_MODEL: nomic-embed-text
       EMBEDDING_DIMENSIONS: "768"
       ANSWER_MODEL: llama3.2
+      AUTO_RECOVERY_ENABLED: ${SF_AUTO_RECOVERY_ENABLED:-false}
+      JOB_RECOVERY_STALE_SECONDS: ${SF_RECOVERY_STALE_SECONDS:-3600}
     depends_on:
       db:
         condition: service_healthy
@@ -49,3 +51,29 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+  scheduler:
+    profiles: ["recovery-test"]
+    build:
+      context: ../..
+    command: ["celery", "-A", "app.worker:celery_app", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule"]
+    environment: *test-environment
+    depends_on:
+      redis:
+        condition: service_healthy
+  recovery-worker:
+    profiles: ["recovery-test"]
+    build:
+      context: ../..
+    command: ["celery", "-A", "app.worker:celery_app", "worker", "--loglevel=info", "--concurrency=1", "--queues=supportflow_recovery"]
+    environment: *test-environment
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  fake-provider:
+    profiles: ["recovery-test"]
+    image: python:3.13-slim
+    command: ["python", "-u", "/test/fake_provider.py"]
+    volumes:
+      - ../integration/fake_provider.py:/test/fake_provider.py:ro

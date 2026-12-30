@@ -266,3 +266,55 @@ def test_uncertain_publish_does_not_overwrite_claimed_job(services, monkeypatch)
             assert (
                 document.status == "processing" and document.active_attempt_id == "claimed-attempt"
             )
+
+
+def test_automatic_recovery_concurrent_scanners_enqueue_once(services, monkeypatch):
+    from secrets import token_urlsafe
+    from types import SimpleNamespace
+
+    from app.auto_recovery import recover_stale_jobs
+    from app.models import JobRecovery
+
+    engine, _ = services
+    monkeypatch.setenv("AUTO_RECOVERY_ENABLED", "true")
+    get_settings.cache_clear()
+    suffix = uuid4().hex
+    with TestClient(app) as api:
+        user = api.post(
+            "/api/v1/auth/register",
+            json={
+                "organization": "test",
+                "email": f"auto-{suffix}@example.test",
+                "password": token_urlsafe(24),
+            },
+        ).json()
+    with Session(engine) as db:
+        document = Document(
+            organization_id=user["organization_id"],
+            filename="stale.txt",
+            content=b"test",
+            status="processing",
+            processing_started_at=datetime.now(UTC) - timedelta(hours=2),
+            active_attempt_id="old-attempt",
+        )
+        db.add(document)
+        db.commit()
+        document_id = document.id
+    queued = []
+    tasks = {
+        kind: SimpleNamespace(delay=lambda job_id: queued.append(job_id))
+        for kind in ("documents", "analyses", "workflows")
+    }
+    barrier = threading.Barrier(2)
+
+    def scan(_):
+        with Session(engine) as db:
+            barrier.wait(timeout=10)
+            return recover_stale_jobs(db, tasks)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sum(pool.map(scan, range(2))) == 1
+    assert queued == [document_id]
+    with Session(engine) as db:
+        records = db.scalars(select(JobRecovery).where(JobRecovery.job_id == document_id)).all()
+        assert len(records) == 1 and records[0].trigger == "automatic"

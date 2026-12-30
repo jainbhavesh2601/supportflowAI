@@ -48,5 +48,27 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+  scheduler:
+    profiles: ["recovery"]
+    build: .
+    command: ["celery", "-A", "app.worker:celery_app", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule"]
+    env_file: .env
+    environment:
+      AI_BASE_URL: ${DOCKER_AI_BASE_URL:-${AI_BASE_URL:-}}
+    depends_on:
+      redis:
+        condition: service_healthy
+  recovery-worker:
+    profiles: ["recovery"]
+    build: .
+    command: ["celery", "-A", "app.worker:celery_app", "worker", "--loglevel=info", "--concurrency=1", "--queues=supportflow_recovery"]
+    env_file: .env
+    environment:
+      AI_BASE_URL: ${DOCKER_AI_BASE_URL:-${AI_BASE_URL:-}}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 volumes:
   postgres_data:

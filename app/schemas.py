@@ -221,7 +221,8 @@ class WorkflowEventOut(BaseModel):
 class JobRecoveryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
-    requested_by_id: str
+    requested_by_id: str | None
+    trigger: str
     kind: str
     job_id: str
     previous_status: str

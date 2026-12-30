@@ -5,6 +5,36 @@ from sqlalchemy import create_engine, text
 from app.config import get_settings
 
 
+def test_automatic_recovery_migration_preserves_manual_history(tmp_path, monkeypatch):
+    database_url = f"sqlite:///{(tmp_path / 'recoveries.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("JWT_SECRET", "test-only-secret-at-least-32-characters")
+    get_settings.cache_clear()
+    config = Config("alembic.ini")
+    command.upgrade(config, "0008")
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO organizations (id, name) VALUES ('org', 'test')"))
+        connection.execute(
+            text(
+                "INSERT INTO users (id, organization_id, email, password_hash, role) VALUES ('user', 'org', 'test@example.com', 'hash', 'admin')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO job_recoveries (id, organization_id, requested_by_id, kind, job_id, previous_status, status, created_at) VALUES ('recovery', 'org', 'user', 'documents', 'doc', 'failed', 'enqueued', '2026-01-01')"
+            )
+        )
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        row = connection.execute(
+            text("SELECT requested_by_id, \"trigger\" FROM job_recoveries WHERE id = 'recovery'")
+        ).one()
+        assert row == ("user", "manual")
+    engine.dispose()
+    get_settings.cache_clear()
+
+
 def test_session_version_migration_preserves_existing_user(tmp_path, monkeypatch):
     database_url = f"sqlite:///{(tmp_path / 'sessions.db').as_posix()}"
     monkeypatch.setenv("DATABASE_URL", database_url)
