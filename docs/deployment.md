@@ -1,6 +1,6 @@
 # Deployment and operations
 
-SupportFlow AI is still under development. The Compose stack is suitable for local development or a controlled staging environment. It is **not production-ready**: token revocation, complete audit coverage, automatic crash recovery, customer delivery, protection for every endpoint, and reproducible dependency locking remain outstanding. AI decisions and drafts require human review. Do not use real customer data until the deployment and application are reviewed for your requirements.
+SupportFlow AI is still under development. The Compose stack is suitable for local development or a controlled staging environment. It is **not production-ready**: complete audit coverage, automatic crash recovery, customer delivery, protection for every endpoint, and reproducible dependency locking remain outstanding. AI decisions and drafts require human review. Do not use real customer data until the deployment and application are reviewed for your requirements.
 
 ## Architecture and prerequisites
 
@@ -14,7 +14,7 @@ Provide the following as environment variables through your deployment's secret 
 
 - `DATABASE_URL`: SQLAlchemy PostgreSQL URL for an application account; URL-encode reserved characters in its password. Use a separate migration account if your database policy requires elevated migration privileges. The database must have pgvector available.
 - `REDIS_URL`: private authenticated Redis URL; use TLS where traffic crosses an untrusted network.
-- `JWT_SECRET`: a unique, unpredictable secret of at least 32 characters. Back it up securely and plan rotation: the current application has no per-token revocation.
+- `JWT_SECRET`: a unique, unpredictable secret of at least 32 characters. Back it up securely and plan rotation. Account logout revokes all sessions for that account; per-device revocation is not implemented.
 - `AI_BASE_URL`, `AI_API_KEY`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, and `ANSWER_MODEL`: select an approved provider and models. The embedding dimension must be 768 or 1536. For local Ollama, the API key value is an ignored placeholder; cloud providers may charge per request.
 - `ESCALATE_HIGH_PRIORITY` and `ESCALATE_NEGATIVE_SENTIMENT`: risk-policy flags, both true by default. Missing documentation always escalates.
 - `RATE_LIMIT_*` and `RATE_LIMIT_KEY_PREFIX`: set quotas for expected traffic. Use the same Redis prefix across API instances in one deployment and distinct prefixes for separate deployments.
@@ -25,7 +25,7 @@ For the supplied Compose stack, `POSTGRES_PASSWORD` must match the password in `
 ## Release procedure
 
 1. Build and test the exact revision to be released. Run lint, formatting, unit tests, the isolated PostgreSQL/Redis integration suite, and the dependency audit described in the README. Confirm hosted CI results independently; local success does not prove hosted CI passed.
-2. Verify backups and a restore procedure. Let active jobs finish and stop old workers before upgrading to the job-fencing schema. Do not run old and new worker versions against the same queue during that migration.
+2. Verify backups and a restore procedure. Let active jobs finish and stop old workers before upgrading to the job-fencing schema. Do not run old and new worker versions against the same queue during that migration. For migration `0008`, stop all old API instances before upgrading and keep them stopped: old versions do not enforce token revocation. All existing access tokens become invalid; users must sign in again.
 3. Run `alembic upgrade head` once as a release step using the new image, the deployment's database connection, and an account permitted to apply the migrations. Do not run migrations concurrently from every API or worker replica.
 4. Start the new API and worker instances. Check `/health`, `/ready`, worker logs, queue processing, an authorized tenant-scoped ticket request, and a synthetic document-to-draft workflow using an approved provider. `/ready` checks PostgreSQL, migration heads, and Redis; it does not prove the worker or AI provider is healthy.
 5. Route traffic through the TLS proxy only after readiness and smoke checks pass. Run multiple API processes only with the same Redis rate-limit prefix. Configure the ASGI server to trust forwarded client addresses only from known proxy IPs, and configure the proxy to replace untrusted forwarded headers. Do not trust all forwarded addresses.
