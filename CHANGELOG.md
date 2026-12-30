@@ -2,6 +2,7 @@
 
 ## Unreleased — demonstration
 
+- Display source excerpts alongside citations for human review; add a disposable browser-to-worker acceptance environment and JavaScript syntax checks.
 - Added a same-origin demonstration workspace for authentication, tickets, document ingestion, and reviewed AI drafts with citations.
 
 ## Unreleased
