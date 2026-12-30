@@ -1,0 +1,51 @@
+# Disposable browser acceptance environment; never use with real data.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: supportflow_test
+      POSTGRES_USER: supportflow_test
+      POSTGRES_PASSWORD: ${SF_BROWSER_TEST_PASSWORD:?Set a temporary test password}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supportflow_test -d supportflow_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build:
+      context: ../..
+    ports:
+      - "127.0.0.1:${SF_BROWSER_HOST_PORT:?Set a test port}:8000"
+    environment: &test-environment
+      DATABASE_URL: postgresql+psycopg://supportflow_test:${SF_BROWSER_TEST_PASSWORD}@db:5432/supportflow_test
+      JWT_SECRET: ${SF_BROWSER_TEST_JWT:?Set a temporary test secret}
+      REDIS_URL: redis://redis:6379/0
+      AI_BASE_URL: http://host.docker.internal:11434/v1
+      AI_API_KEY: ${SF_BROWSER_AI_KEY:?Set the local provider placeholder}
+      EMBEDDING_MODEL: nomic-embed-text
+      EMBEDDING_DIMENSIONS: "768"
+      ANSWER_MODEL: llama3.2
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  worker:
+    build:
+      context: ../..
+    command: ["celery", "-A", "app.worker:celery_app", "worker", "--loglevel=info", "--concurrency=1"]
+    environment: *test-environment
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
