@@ -4,7 +4,17 @@ SupportFlow AI is a multi-tenant support platform under construction. See [plan.
 
 ## Local development
 
-Use Python 3.11–3.13. Create a virtual environment and install `pip install -e '.[dev]'`. Set `DATABASE_URL` and a random `JWT_SECRET` of at least 32 characters in your environment, run `alembic upgrade head`, then `uvicorn app.main:app --reload`. Visit `/health` for process liveness, `/ready` for database, migration, and Redis readiness, or `/docs` for the API. Readiness returns 503 when a required dependency is unavailable or the database migration revision is not current; it does not check worker or AI-provider health. Run `ruff check .`, `ruff format --check .`, `pytest`, and `pip-audit` for checks. The included `.env.example` uses Compose service names and needs adjustment for an API running directly on the host.
+Use Python 3.11–3.13. Create a virtual environment, install the verified build and development dependencies with `pip install --require-hashes -r requirements-build.lock` and `pip install --require-hashes -r requirements-dev.lock`, then install the project with `pip install --no-build-isolation --no-deps -e .`. Set `DATABASE_URL` and a random `JWT_SECRET` of at least 32 characters in your environment, run `alembic upgrade head`, then `uvicorn app.main:app --reload`. Visit `/health` for process liveness, `/ready` for database, migration, and Redis readiness, or `/docs` for the API. Readiness returns 503 when a required dependency is unavailable or the database migration revision is not current; it does not check worker or AI-provider health. Run `ruff check .`, `ruff format --check .`, `pytest`, and `pip-audit` for checks. The included `.env.example` uses Compose service names and needs adjustment for an API running directly on the host.
+
+`requirements.lock`, `requirements-dev.lock`, and `requirements-build.lock` pin resolved versions and distribution hashes. Docker uses the runtime and build locks; CI uses the development and build locks. To update them deliberately with `uv`, run:
+
+```bash
+uv pip compile --universal --generate-hashes --output-file requirements-build.lock requirements-build.in
+uv pip compile --universal --generate-hashes --output-file requirements.lock pyproject.toml
+uv pip compile --universal --generate-hashes --constraint requirements.lock --extra dev --output-file requirements-dev.lock pyproject.toml
+```
+
+Review and test lock updates together. The Python base image and system packages are not pinned by digest, so dependency locks alone do not make the entire container build reproducible.
 
 ### Demonstration workspace
 

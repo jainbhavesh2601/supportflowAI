@@ -1,0 +1,9 @@
+# Hash-locked Python dependencies
+
+- Pinned build, runtime, and development dependencies and distribution hashes. Docker installs the locked build/runtime packages before installing the project without dependency resolution; CI uses the locked build/development packages and runs `pip check`.
+- Files changed: `requirements-build.in`, `requirements-build.lock`, `requirements.lock`, `requirements-dev.lock`, `Dockerfile`, CI, README, AGENT, deployment guide, changelog, and plan.
+- Commands: `uv pip compile --universal --generate-hashes` for each lock, `pip install --require-hashes`, `pip check`, `pytest -q`, `pip-audit`, `docker build`, and an isolated Compose/browser acceptance test.
+- Tests: a newly created Python 3.13 environment installed the locked development dependencies and passed 55 tests, with four opt-in service tests skipped. `pip check` and `pip-audit` passed; the unpublished local project could not be audited through PyPI. A fresh Docker image built from the locks, served its health endpoint and demo page, and passed the real browser-to-worker acceptance flow with local Ollama and disposable PostgreSQL/Redis. One third-party TestClient warning remains.
+- Concepts: hashes verify downloaded distributions against the reviewed lock; `pip check` detects incompatible installed requirements. Locked Python packages do not pin the base operating system, image tag, or all build tooling.
+- Limitations: hosted CI has not run. The base image and system packages are not pinned by digest or scanned here. Lock regeneration resolves newer packages and needs review, tests, and a security audit before release. Python 3.11 and 3.12 lock installations were not exercised during this milestone.
+- Next: validate the release environment, automated job recovery, broader auditing and rate limits, and the remaining support workflows.

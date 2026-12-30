@@ -18,7 +18,7 @@ Use small modules, type annotations, Pydantic validation, SQLAlchemy transaction
 
 ## Commands
 
-Create an environment and install dependencies: `python -m venv .venv`, then `.venv/Scripts/python -m pip install -e '.[dev]'` on Windows (use `.venv/bin/python` on Unix). Run checks with `ruff check .`, `ruff format --check .`, `pytest`, and `pip-audit`. Run the API with `uvicorn app.main:app --reload` after `alembic upgrade head`. For Compose, start PostgreSQL and Redis, run `docker compose run --rm --build api alembic upgrade head`, then start the API and worker with `docker compose up -d --build`. Configure `.env` first.
+Create an environment with `python -m venv .venv`. Install `requirements-build.lock` and `requirements-dev.lock` with `pip install --require-hashes -r <file>`, then install the project with `pip install --no-build-isolation --no-deps -e .`. Run checks with `ruff check .`, `ruff format --check .`, `pytest`, and `pip-audit`. Run the API with `uvicorn app.main:app --reload` after `alembic upgrade head`. For Compose, start PostgreSQL and Redis, run `docker compose run --rm --build api alembic upgrade head`, then start the API and worker with `docker compose up -d --build`. Configure `.env` first.
 
 ## Deployment
 
