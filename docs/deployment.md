@@ -16,6 +16,7 @@ Provide the following as environment variables through your deployment's secret 
 - `REDIS_URL`: private authenticated Redis URL; use TLS where traffic crosses an untrusted network.
 - `JWT_SECRET`: a unique, unpredictable secret of at least 32 characters. Back it up securely and plan rotation. Account logout revokes all sessions for that account; per-device revocation is not implemented.
 - `AI_BASE_URL`, `AI_API_KEY`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, and `ANSWER_MODEL`: select an approved provider and models. The embedding dimension must be 768 or 1536. For local Ollama, the API key value is an ignored placeholder; cloud providers may charge per request.
+- `AUTO_ANALYZE_NEW_TICKETS`: disabled by default. Enabling it sends each new ticket to the configured analysis provider; approve data handling and any costs first, and monitor queue failures.
 - `ESCALATE_HIGH_PRIORITY` and `ESCALATE_NEGATIVE_SENTIMENT`: risk-policy flags, both true by default. Missing documentation always escalates.
 - `RATE_LIMIT_*` and `RATE_LIMIT_KEY_PREFIX`: set quotas for expected traffic. `RATE_LIMIT_DEFAULT` covers versioned API routes without a specialized quota; the default is 300 per client address per minute. Use the same Redis prefix across API instances in one deployment and distinct prefixes for separate deployments. Versioned API requests fail closed when Redis is unavailable, including logout.
 - `JOB_RECOVERY_STALE_SECONDS`: set longer than the longest legitimate job. The default is one hour. Recovery can repeat AI calls.
