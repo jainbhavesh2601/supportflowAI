@@ -37,7 +37,35 @@ def test_sensitive_routes_are_classified():
         assert policy_for("POST", f"/api/v1/tickets/ticket-1/{action}") == "ai"
     assert policy_for("POST", "/api/v1/jobs/workflows/job-1/retry") == "ai"
     assert policy_for("GET", "/ready") is None
-    assert policy_for("POST", "/api/v1/tickets/ticket-1/workflows/wf/review") is None
+    assert policy_for("POST", "/api/v1/tickets/ticket-1/workflows/wf/review") == "default"
+    assert policy_for("GET", "/api/v1/documents") == "default"
+    assert policy_for("GET", "/api/v10/documents") is None
+
+
+def test_general_api_limit_and_independent_sensitive_limits(client, monkeypatch):
+    api, _ = client
+    fake = FakeRedis()
+    enable_limiter(monkeypatch, fake)
+    monkeypatch.setenv("RATE_LIMIT_DEFAULT", "2")
+    get_settings.cache_clear()
+    assert api.get("/api/v1/tickets").status_code == 401
+    assert api.get("/api/v1/documents").status_code == 401
+    assert api.get("/api/v1/tickets").status_code == 429
+    assert (
+        api.post(
+            "/api/v1/auth/login", json={"email": "nobody@example.com", "password": "wrong"}
+        ).status_code
+        == 401
+    )
+    assert api.get("/health").status_code == 200
+
+
+def test_general_api_fails_closed_if_redis_unavailable(client, monkeypatch):
+    api, _ = client
+    enable_limiter(monkeypatch, FakeRedis(fail=True))
+    assert api.get("/api/v1/tickets").status_code == 503
+    assert api.post("/api/v1/auth/logout").status_code == 503
+    assert api.get("/health").status_code == 200
 
 
 def test_login_limit_ignores_spoofed_forwarded_headers(client, monkeypatch):

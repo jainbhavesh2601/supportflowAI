@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     rate_limit_login: int = Field(default=10, ge=1, le=10000)
     rate_limit_registration: int = Field(default=5, ge=1, le=10000)
     rate_limit_ai: int = Field(default=20, ge=1, le=10000)
+    rate_limit_default: int = Field(default=300, ge=1, le=10000)
     rate_limit_upload: int = Field(default=10, ge=1, le=10000)
     job_recovery_stale_seconds: int = Field(default=3600, ge=60, le=86400)
     auto_recovery_enabled: bool = False

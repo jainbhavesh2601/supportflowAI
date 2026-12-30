@@ -67,13 +67,19 @@ def services(monkeypatch):
     get_settings.cache_clear()
 
 
-def test_readiness_and_shared_redis_limits(services):
+def test_readiness_and_shared_redis_limits(services, monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_DEFAULT", "2")
+    get_settings.cache_clear()
     command.check(Config("alembic.ini"))
     payload = {"email": "nobody@example.com", "password": "wrong"}
     with TestClient(app) as api:
         assert api.get("/ready").status_code == 200
+        assert api.get("/api/v1/tickets").status_code == 401
         assert api.post("/api/v1/auth/login", json=payload).status_code == 401
     with TestClient(app) as api:
+        assert api.get("/api/v1/documents").status_code == 401
+        assert api.get("/api/v1/tickets").status_code == 429
+        assert api.get("/health").status_code == 200
         assert api.post("/api/v1/auth/login", json=payload).status_code == 401
         blocked = api.post("/api/v1/auth/login", json=payload)
         assert blocked.status_code == 429

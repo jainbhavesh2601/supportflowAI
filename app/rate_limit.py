@@ -1,4 +1,4 @@
-"""Redis-backed fixed-window limits for sensitive and expensive requests."""
+"""Redis-backed fixed-window limits for versioned API requests."""
 
 import hashlib
 import logging
@@ -25,8 +25,9 @@ return {hits, ttl}
 
 
 def policy_for(method: str, path: str) -> str | None:
+    fallback = "default" if path == "/api/v1" or path.startswith("/api/v1/") else None
     if method != "POST":
-        return None
+        return fallback
     if path == "/api/v1/auth/login":
         return "login"
     if path in {
@@ -53,7 +54,7 @@ def policy_for(method: str, path: str) -> str | None:
         and parts[5] in {"draft-answer", "analyses", "workflows"}
     ):
         return "ai"
-    return None
+    return fallback
 
 
 def create_client(url: str) -> Redis:
