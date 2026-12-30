@@ -2,6 +2,7 @@
 
 ## Unreleased — demonstration
 
+- Apply a configurable general rate limit to versioned API routes without a specialized limit.
 - Add opt-in, bounded automatic recovery for stalled background jobs with an independent recovery worker and audit records.
 - Add a tenant-scoped, paginated document library with status filtering to the API and workspace.
 - Pin runtime, development, and build dependencies with hashes; install them in Docker and CI.

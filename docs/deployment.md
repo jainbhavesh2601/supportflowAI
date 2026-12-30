@@ -1,6 +1,6 @@
 # Deployment and operations
 
-SupportFlow AI is still under development. The Compose stack is suitable for local development or a controlled staging environment. It is **not production-ready**: complete audit coverage, customer delivery, protection for every endpoint, and fully reproducible container builds remain outstanding. Automatic recovery is opt-in and needs operational monitoring. Python dependencies are hash-locked; the base image and system packages are not pinned by digest. AI decisions and drafts require human review. Do not use real customer data until the deployment and application are reviewed for your requirements.
+SupportFlow AI is still under development. The Compose stack is suitable for local development or a controlled staging environment. It is **not production-ready**: complete audit coverage, customer delivery, additional application security safeguards, and fully reproducible container builds remain outstanding. Automatic recovery is opt-in and needs operational monitoring. Python dependencies are hash-locked; the base image and system packages are not pinned by digest. AI decisions and drafts require human review. Do not use real customer data until the deployment and application are reviewed for your requirements.
 
 ## Architecture and prerequisites
 
@@ -17,7 +17,7 @@ Provide the following as environment variables through your deployment's secret 
 - `JWT_SECRET`: a unique, unpredictable secret of at least 32 characters. Back it up securely and plan rotation. Account logout revokes all sessions for that account; per-device revocation is not implemented.
 - `AI_BASE_URL`, `AI_API_KEY`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, and `ANSWER_MODEL`: select an approved provider and models. The embedding dimension must be 768 or 1536. For local Ollama, the API key value is an ignored placeholder; cloud providers may charge per request.
 - `ESCALATE_HIGH_PRIORITY` and `ESCALATE_NEGATIVE_SENTIMENT`: risk-policy flags, both true by default. Missing documentation always escalates.
-- `RATE_LIMIT_*` and `RATE_LIMIT_KEY_PREFIX`: set quotas for expected traffic. Use the same Redis prefix across API instances in one deployment and distinct prefixes for separate deployments.
+- `RATE_LIMIT_*` and `RATE_LIMIT_KEY_PREFIX`: set quotas for expected traffic. `RATE_LIMIT_DEFAULT` covers versioned API routes without a specialized quota; the default is 300 per client address per minute. Use the same Redis prefix across API instances in one deployment and distinct prefixes for separate deployments. Versioned API requests fail closed when Redis is unavailable, including logout.
 - `JOB_RECOVERY_STALE_SECONDS`: set longer than the longest legitimate job. The default is one hour. Recovery can repeat AI calls.
 - `AUTO_RECOVERY_ENABLED` and `AUTO_RECOVERY_MAX_ATTEMPTS`: opt in and bound automatic recovery. This can repeat hosted-provider calls and incur charges; obtain approval before enabling. Run one scheduler and a dedicated recovery worker, and monitor both processes. With Compose, enable the `recovery` profile after setting the flag. The default is disabled and three automatic attempts per job.
 
