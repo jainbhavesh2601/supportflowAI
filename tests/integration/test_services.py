@@ -421,3 +421,44 @@ def test_automatic_analysis_runs_in_worker_and_remains_tenant_scoped(services, m
     finally:
         worker.celery_app.conf.broker_url = previous_broker
         worker.celery_app.conf.task_default_queue = previous_queue
+
+
+def test_job_monitor_uses_postgres_tenant_filter_and_stale_cutoff(services):
+    from secrets import token_urlsafe
+
+    engine, _ = services
+    password = token_urlsafe(24)
+    suffix = uuid4().hex
+    with TestClient(app) as api:
+        headers = []
+        users = []
+        for name in ("first", "second"):
+            email = f"monitor-{name}-{suffix}@example.test"
+            user = api.post(
+                "/api/v1/auth/register",
+                json={"organization": name, "email": email, "password": password},
+            ).json()
+            token = api.post(
+                "/api/v1/auth/login", json={"email": email, "password": password}
+            ).json()["access_token"]
+            users.append(user)
+            headers.append({"Authorization": f"Bearer {token}"})
+        with Session(engine) as db:
+            for user in users:
+                db.add(
+                    Document(
+                        organization_id=user["organization_id"],
+                        filename="private.txt",
+                        content=b"private",
+                        status="processing",
+                        processing_started_at=datetime.now(UTC) - timedelta(hours=2),
+                        active_attempt_id="old-attempt",
+                    )
+                )
+            db.commit()
+        for auth in headers:
+            response = api.get("/api/v1/jobs/documents?stale_only=true", headers=auth)
+            assert response.status_code == 200
+            page = response.json()
+            assert page["total"] == 1 and page["items"][0]["recovery_eligible"]
+            assert "private" not in response.text

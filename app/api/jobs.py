@@ -3,21 +3,96 @@
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from kombu.exceptions import OperationalError
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, case, func, literal, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.members import administrator
 from app.config import get_settings
 from app.db import get_db
 from app.models import Document, JobRecovery, SupportWorkflow, TicketAnalysis, User
-from app.schemas import JobRecoveryOut
+from app.schemas import JobRecoveryOut, MonitoredJob, MonitoredJobPage
 from app.workflow_tasks import add_event
 
 router = APIRouter(prefix="/jobs", tags=["job recovery"])
 JobKind = Literal["documents", "analyses", "workflows"]
 MODELS = {"documents": Document, "analyses": TicketAnalysis, "workflows": SupportWorkflow}
+
+
+@router.get("/{kind}", response_model=MonitoredJobPage)
+def list_jobs(
+    kind: JobKind,
+    response: Response,
+    job_status: Literal[
+        "queued",
+        "processing",
+        "failed",
+        "ready",
+        "complete",
+        "awaiting_review",
+        "approved",
+        "rejected",
+    ]
+    | None = Query(default=None, alias="status"),
+    stale_only: bool = False,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: User = Depends(administrator),
+    db: Session = Depends(get_db),
+):
+    model = MODELS[kind]
+    threshold = get_settings().job_recovery_stale_seconds
+    cutoff = datetime.now(UTC) - timedelta(seconds=threshold)
+    stale = or_(
+        and_(model.status == "queued", func.coalesce(model.queued_at, model.created_at) <= cutoff),
+        and_(model.status == "processing", model.processing_started_at <= cutoff),
+    )
+    conditions = [model.organization_id == user.organization_id]
+    if job_status:
+        conditions.append(model.status == job_status)
+    if stale_only:
+        conditions.append(stale)
+    total = db.scalar(select(func.count()).select_from(model).where(*conditions))
+    rows = db.execute(
+        select(
+            model.id,
+            (model.ticket_id if kind != "documents" else literal(None)).label("ticket_id"),
+            model.status,
+            model.created_at,
+            model.queued_at,
+            model.processing_started_at,
+            model.error,
+            model.active_attempt_id,
+            case((stale, True), else_=False).label("stale"),
+        )
+        .where(*conditions)
+        .order_by(model.created_at.desc(), model.id.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    response.headers["Cache-Control"] = "no-store"
+    return MonitoredJobPage(
+        items=[
+            MonitoredJob(
+                id=row.id,
+                ticket_id=row.ticket_id,
+                status=row.status,
+                created_at=row.created_at,
+                queued_at=row.queued_at,
+                processing_started_at=row.processing_started_at,
+                error=row.error,
+                stale=row.stale,
+                recovery_eligible=row.status == "failed"
+                or (row.stale and (row.status == "queued" or row.active_attempt_id is not None)),
+            )
+            for row in rows
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+        stale_after_seconds=threshold,
+    )
 
 
 def tenant_job(db: Session, model, job_id: str, user: User):

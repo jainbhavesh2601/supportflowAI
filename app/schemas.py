@@ -235,6 +235,26 @@ class JobRecoveryOut(BaseModel):
     created_at: datetime
 
 
+class MonitoredJob(BaseModel):
+    id: str
+    ticket_id: str | None
+    status: str
+    created_at: datetime
+    queued_at: datetime | None
+    processing_started_at: datetime | None
+    error: str | None
+    stale: bool
+    recovery_eligible: bool
+
+
+class MonitoredJobPage(BaseModel):
+    items: list[MonitoredJob]
+    total: int
+    limit: int
+    offset: int
+    stale_after_seconds: int
+
+
 class AuditEventOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
