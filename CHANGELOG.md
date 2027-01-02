@@ -2,6 +2,7 @@
 
 ## Unreleased — demonstration
 
+- Add an administrator-only, tenant-scoped job monitoring API with status and stale-work filters.
 - Show recent ticket analyses and add an on-demand analysis control in the workspace.
 - Add an architecture diagram and concise interview explanation; correct invitation and analysis documentation.
 - Add a self-contained worker-crash recovery drill to integration CI.
